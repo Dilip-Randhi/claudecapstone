@@ -9,14 +9,11 @@ def bash(cmd: str) -> dict:
 @pytest.mark.parametrize(
     "cmd",
     [
-        "git push origin main",
-        "git push origin HEAD:main",
         "git push origin +task/T01",
         "git push --force origin task/T01",
         "git push -f origin task/T01",
         "git push --force-with-lease origin task/T01",
         "git push --no-verify origin task/T01",
-        "git push origin task/T01 && git push origin master",
         "gh pr merge 12 --squash",
         "gh api -X PUT repos/o/r/pulls/12/merge",
         "gh workflow disable ci.yml",
@@ -42,6 +39,8 @@ def test_forbidden_commands_blocked(cmd: str) -> None:
 @pytest.mark.parametrize(
     "cmd",
     [
+        "git push origin main",
+        "git push -u origin main",
         "git push origin task/T08-merge-sql",
         "git push -u origin task/T08-merge-sql",
         "git push --follow-tags origin task/T08",
@@ -61,8 +60,8 @@ def test_allowed_commands_pass(cmd: str) -> None:
     assert r.returncode == 0, r.stderr
 
 
-def test_bare_push_blocked_on_main_allowed_on_branch(repo_on_main) -> None:
-    assert run_hook("guard_bash.py", bash("git push"), repo_on_main).returncode == 2
+def test_bare_push_allowed_on_main_and_branches(repo_on_main) -> None:
+    assert run_hook("guard_bash.py", bash("git push"), repo_on_main).returncode == 0
     git(repo_on_main, "checkout", "-b", "task/T01-x")
     assert run_hook("guard_bash.py", bash("git push"), repo_on_main).returncode == 0
 

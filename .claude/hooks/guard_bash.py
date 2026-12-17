@@ -1,6 +1,6 @@
 """PreToolUse (Bash): enforce the git / infrastructure / CI parts of the agent boundary (plan 16.6).
 
-Blocks: push to main/master (explicit or implicit), force pushes, `gh pr merge` / merge API calls,
+Blocks: force pushes, `gh pr merge` / merge API calls,
 infrastructure CLIs (cloud, ssh, terraform, kubectl...), deploy/rollback make targets and the
 non-prod compose file, bypassing hooks (--no-verify, SKIP=), and shell writes to .github/workflows.
 Heuristic by nature: settings.json permission rules are the first layer, this hook the second.
@@ -30,7 +30,9 @@ INFRA = {
     "eksctl",
 }
 FORCE = {"--force", "-f", "--force-with-lease", "--mirror"}
-MAIN = {"main", "master"}
+# Pushing to main is ALLOWED (human decision 2026-12-17: single-branch workflow, no PRs).
+# Force pushes, PR merges and infrastructure changes stay blocked.
+MAIN: set[str] = {"master"}
 WRITE_VERBS = {
     "rm",
     "mv",

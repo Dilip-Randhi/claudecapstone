@@ -23,7 +23,7 @@ restatement, quarantine case, paise, lineage. Use these words in code, docs and 
 6. **Never edit an Alembic migration that is on main.** Add a new revision (expand/contract; expand-only until a later release).
 7. **Every change ships with tests.** Run `make test scenarios` (and `make lint typecheck`) before declaring done.
 8. **Never read or write `secrets/` or `truth/`, or any env file other than the local `.env` / `.env.example`.** Those two MAY be edited with the file tools for configuration (human authorisation 2026-12-17) but their values are never printed, logged or put in docs/summaries. Never invent credentials; leave them empty. The Claude API key never enters an agent session.
-9. **Never push to `main`, force-push, or merge a PR.** Work on a branch, open a PR; a human merges after review.
+9. **Never force-push or merge a PR.** Single-branch workflow (human decision 2026-12-17): commit and push directly to `main`; no PRs, no extra branches.
 10. **Start every task in plan mode**; restate acceptance criteria and the task-plan ID before writing code.
 
 ## Architecture and boundaries (docs/design.md, ADR-005/006/010)
@@ -94,9 +94,9 @@ Docker, Compose, GitHub Actions, GHCR, Caddy. Do not add frameworks or tools bey
   risk-accepted in `docs/security.md`.
 
 ## Git and pull requests
-- Branch `task/T##-short-slug` from `main`. Conventional-style commit messages, small commits. One task-plan item per PR.
-- Never commit to or push `main`; never force-push; never merge. Open a PR with: task ID, acceptance criteria, tests run,
-  scenarios affected, ADR links. A human other than the author reviews every diff (cross-review pairs in `docs/task-plan.md`).
+- Single branch `main` (human decision 2026-12-17): no feature branches, no PRs. Conventional-style commit messages with task ID,
+  acceptance criteria met, tests run and scenarios affected in the description. Never force-push, never merge a PR.
+  Human review happens on the pushed commits (cross-review pairs in `docs/task-plan.md`).
 - Record each agent-generated PR outcome in `docs/review-log.md` (skill `review-pr`).
 
 ## Documentation
