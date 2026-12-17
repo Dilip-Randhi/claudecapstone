@@ -1,0 +1,33 @@
+# S14: Trailer net != lines
+# Plan 15.2 asserted outcome: QUARANTINED R05
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S14
+title: "Trailer net != lines"
+plan_ref: "15.2 S14"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+  tampered: {gen: {store: S012, till: T01, date: "2026-12-01"}, transforms: [{op: amend, record: Z, add: {"4": 1000, "7": 1000, "8": 1000}}]}
+steps:
+  - id: deliver
+    drop: [tampered]
+    expect:
+      results:
+        - {file: tampered, status: PARSED, is_replay: false, affected_count: 1}
+expect:
+  sql:
+    - why: the tampered trailer is stored as declared (1000 paise above the lines)
+      query: "SELECT net_sales_paise FROM core_till_trailer"
+      rows: [["${d1_t01.net+1000}"]]
+    - why: the lines are untouched and equal ground truth
+      query: "SELECT sum(line_amount_paise) FROM core_txn_line"
+      rows: [["${d1_t01.net+0}"]]
+pending:
+  - requires: [T10]
+    assertion: "R05 fails (trailer net differs from the sum of lines)"
+  - requires: [T11]
+    assertion: "store-day QUARANTINED"

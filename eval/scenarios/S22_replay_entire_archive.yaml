@@ -1,0 +1,31 @@
+# S22: Replay entire archive
+# Plan 15.2 asserted outcome: Zero changes; duplicate rate 0
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S22
+title: "Replay entire archive"
+plan_ref: "15.2 S22"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  a: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+  b: {gen: {store: S012, till: T02, date: "2026-12-01"}}
+  c: {gen: {store: S012, till: T01, date: "2026-12-02"}}
+  d: {gen: {store: S012, till: T02, date: "2026-12-02"}}
+steps:
+  - id: first
+    drop: [a, b, c, d]
+  - id: replay
+    at: "2026-12-04T00:05:00+05:30"
+    replay_archive: true
+    expect:
+      fingerprint: {unchanged_since: first}
+expect:
+  core_matches_truth: [a, b, c, d]
+  counts: {landing_source_file: 4, landing_file_receipt: 8, core_key_conflict: 0}
+  sql:
+    - why: every file of the second pass is recognised as a replay
+      query: "SELECT count(*) FROM landing_file_receipt WHERE is_replay = 1"
+      rows: [[4]]

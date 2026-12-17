@@ -1,0 +1,36 @@
+# S10: Till never arrives
+# Plan 15.2 asserted outcome: PROVISIONAL n-1/n; TILL_OVERDUE at cutoff; never FINAL; FINAL after till closure recorded
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S10
+title: "Till never arrives"
+plan_ref: "15.2 S10"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+  d1_t02: {gen: {store: S012, till: T02, date: "2026-12-01"}}
+  d1_t03: {gen: {store: S012, till: T03, date: "2026-12-01"}}
+steps:
+  - id: deliver
+    drop: [d1_t01, d1_t02]
+    expect:
+      counts: {core_till_trailer: 2}
+      core_matches_truth: [d1_t01, d1_t02]
+  - id: cutoff
+    at: "2026-12-05T00:05:00+05:30"
+    action: {kind: finalise}
+  - id: closure
+    at: "2026-12-06T00:05:00+05:30"
+    action: {kind: record_till_closure, store: S012, till: T03, date: "2026-12-01"}
+expect:
+  counts: {core_till_trailer: 2}
+pending:
+  - requires: [T11, T12]
+    assertion: "PROVISIONAL with 2/3 tills; never FINAL while T03 is missing"
+  - requires: [T13, T17]
+    assertion: "TILL_OVERDUE alert at the cutoff, raised once"
+  - requires: [T13]
+    assertion: "after the till closure for T03 is recorded the store-day becomes FINAL"

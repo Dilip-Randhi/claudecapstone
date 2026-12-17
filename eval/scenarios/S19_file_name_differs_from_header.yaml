@@ -1,0 +1,24 @@
+# S19: File name != header
+# Plan 15.2 asserted outcome: REJECTED F06
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S19
+title: "File name != header"
+plan_ref: "15.2 S19"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  misnamed: {gen: {store: S012, till: T01, date: "2026-12-01"}, transforms: [{op: header, set: {"3": "T02"}}]}
+steps:
+  - id: deliver
+    drop: [misnamed]
+    expect:
+      results:
+        - {file: misnamed, status: REJECTED, reject_code: F06, affected_count: 0}
+expect:
+  counts: {core_txn_line: 0, core_txn_payment: 0, core_till_trailer: 0, core_key_conflict: 0}
+pending:
+  - requires: [T17]
+    assertion: "an alert is raised for the rejected file"

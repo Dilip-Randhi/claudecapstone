@@ -1,0 +1,26 @@
+# S03: Exact duplicate, different name
+# Plan 15.2 asserted outcome: Same as S02
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S03
+title: "Exact duplicate, different name"
+plan_ref: "15.2 S03"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+steps:
+  - id: first
+    drop: [d1_t01]
+  - id: renamed
+    drop:
+      - {file: d1_t01, as: resend_of_till_file.psv}
+    expect:
+      results:
+        - {file: d1_t01, status: PARSED, is_replay: true, affected_count: 0}
+      fingerprint: {unchanged_since: first}
+expect:
+  core_matches_truth: [d1_t01]
+  counts: {landing_source_file: 1, landing_file_receipt: 2}

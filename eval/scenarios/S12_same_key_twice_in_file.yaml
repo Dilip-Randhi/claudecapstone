@@ -1,0 +1,31 @@
+# S12: Same key twice in one file, different content
+# Plan 15.2 asserted outcome: QUARANTINED R08; neither version loaded for that key
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S12
+title: "Same key twice in one file, different content"
+plan_ref: "15.2 S12"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  dup: {gen: {store: S012, till: T01, date: "2026-12-01"}, transforms: [{op: duplicate_record, record: L, nth: 1, where: {"4": SALE, "6": "1", "8": "0"}, add: {"7": 100, "9": 100}}]}
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+steps:
+  - id: deliver
+    drop: [dup]
+    expect:
+      results:
+        - {file: dup, status: PARSED, is_replay: false, affected_count: 1}
+expect:
+  sql:
+    - why: both versions of the duplicated key are recorded as conflicts
+      query: "SELECT entity, count(*), count(DISTINCT natural_key) FROM core_key_conflict GROUP BY 1"
+      rows: [[LINE, 2, 1]]
+    - why: neither version of the key is loaded (every other line and payment is)
+      query: "SELECT (SELECT count(*) FROM core_txn_line) + (SELECT count(*) FROM core_txn_payment)"
+      rows: [["${d1_t01.record_count-3}"]]
+pending:
+  - requires: [T10, T11]
+    assertion: "store-day QUARANTINED with reason R08"

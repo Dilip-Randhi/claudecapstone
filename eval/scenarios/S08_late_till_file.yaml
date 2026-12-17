@@ -1,0 +1,36 @@
+# S08: Late till file next afternoon
+# Plan 15.2 asserted outcome: v2; restatement LATE_FILE INFO with correct delta; as-of before = v1
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S08
+title: "Late till file next afternoon"
+plan_ref: "15.2 S08"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+  d1_t02: {gen: {store: S012, till: T02, date: "2026-12-01"}}
+  d1_t03: {gen: {store: S012, till: T03, date: "2026-12-01"}}
+steps:
+  - id: on_time
+    at: "2026-12-02T00:05:00+05:30"
+    drop: [d1_t01, d1_t02]
+    expect:
+      counts: {core_till_trailer: 2}
+      core_matches_truth: [d1_t01, d1_t02]
+  - id: late
+    at: "2026-12-02T15:00:00+05:30"
+    drop: [d1_t03]
+    expect:
+      results:
+        - {file: d1_t03, status: PARSED, is_replay: false, affected_count: 1}
+expect:
+  core_matches_truth: [d1_t01, d1_t02, d1_t03]
+  counts: {core_till_trailer: 3, core_key_conflict: 0}
+pending:
+  - requires: [T12]
+    assertion: "version 1 published with 2/3 tills; version 2 published when the late till arrives"
+  - requires: [T12, T13]
+    assertion: "restatement LATE_FILE (INFO) with delta = late till net; as-of before the arrival returns v1"

@@ -1,0 +1,30 @@
+# S20: Till with zero transactions (valid zero trailer)
+# Plan 15.2 asserted outcome: Counts towards completeness; net 0
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S20
+title: "Till with zero transactions (valid zero trailer)"
+plan_ref: "15.2 S20"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  zero: {empty: {store: S012, till: T01, date: "2026-12-01"}}
+  d1_t02: {gen: {store: S012, till: T02, date: "2026-12-01"}}
+  d1_t03: {gen: {store: S012, till: T03, date: "2026-12-01"}}
+steps:
+  - id: deliver
+    drop: [zero, d1_t02, d1_t03]
+    expect:
+      results:
+        - {file: zero, status: PARSED, is_replay: false, affected_count: 1}
+expect:
+  core_matches_truth: [zero, d1_t02, d1_t03]
+  sql:
+    - why: the zero till has a trailer with net 0 and no lines or payments
+      query: "SELECT (SELECT net_sales_paise FROM core_till_trailer WHERE till_id = 'T01'), (SELECT count(*) FROM core_txn_line WHERE till_id = 'T01'), (SELECT count(*) FROM core_txn_payment WHERE till_id = 'T01')"
+      rows: [[0, 0, 0]]
+pending:
+  - requires: [T11, T12]
+    assertion: "the zero-transaction till counts towards completeness (3/3) and adds net 0"

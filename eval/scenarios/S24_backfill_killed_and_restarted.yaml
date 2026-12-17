@@ -1,0 +1,30 @@
+# S24: Backfill killed mid-way, restarted
+# Plan 15.2 asserted outcome: Resumes at first non-DONE date; final state = uninterrupted run
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S24
+title: "Backfill killed mid-way, restarted"
+plan_ref: "15.2 S24"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+  d2_t01: {gen: {store: S012, till: T01, date: "2026-12-02"}}
+steps:
+  - id: ingest
+    drop: [d1_t01, d2_t01]
+    expect:
+      core_matches_truth: [d1_t01, d2_t01]
+  - id: start
+    action: {kind: backfill, mode: REPUBLISH, days: 30, kill_after_checkpoints: 10}
+  - id: resume
+    action: {kind: backfill_resume}
+expect:
+  core_matches_truth: [d1_t01, d2_t01]
+pending:
+  - requires: [T16]
+    assertion: "the restart resumes at the first non-DONE date"
+  - requires: [T16]
+    assertion: "final state equals an uninterrupted backfill run"

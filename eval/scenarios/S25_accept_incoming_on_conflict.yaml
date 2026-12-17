@@ -1,0 +1,32 @@
+# S25: Approver ACCEPT_INCOMING on S11
+# Plan 15.2 asserted outcome: v+1 with incoming values; history row kept; restatement RELEASE; audit row
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S25
+title: "Approver ACCEPT_INCOMING on S11"
+plan_ref: "15.2 S25"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+  conflict: {gen: {store: S012, till: T01, date: "2026-12-01"}, name: POS_S012_T01_20261201_02.psv, transforms: [{op: header, set: {"5": "02"}}, {op: amend, record: L, nth: 1, where: {"4": SALE, "6": "1", "8": "0"}, add: {"7": 100, "9": 100}}]}
+steps:
+  - id: first
+    drop: [d1_t01]
+  - id: conflicting
+    drop: [conflict]
+    expect:
+      core_matches_truth: [d1_t01]
+  - id: release
+    action: {kind: release, decision: ACCEPT_INCOMING, note: "incoming price corrected by head office"}
+expect:
+  counts: {core_key_conflict: 1}
+pending:
+  - requires: [T15]
+    assertion: "ACCEPT_INCOMING replaces the conflicting line and keeps the old row in core_txn_line_history"
+  - requires: [T12, T15]
+    assertion: "published version v+1 carries the incoming values; restatement reason RELEASE"
+  - requires: [T15]
+    assertion: "an audit_user_action row records the approver and note"

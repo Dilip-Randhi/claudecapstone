@@ -1,0 +1,35 @@
+# S05: Truncated mid-row
+# Plan 15.2 asserted outcome: QUARANTINED R01 (R03/R04 as applicable); E01 row logged
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S05
+title: "Truncated mid-row"
+plan_ref: "15.2 S05"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  cut: {gen: {store: S012, till: T01, date: "2026-12-01"}, transforms: [{op: truncate_midrow, line: 20}]}
+steps:
+  - id: deliver
+    drop: [cut]
+    expect:
+      results:
+        - {file: cut, status: PARSED_INCOMPLETE, is_replay: false, affected_count: 1}
+expect:
+  sql:
+    - why: "the cut row is logged as E01"
+      query: "SELECT source_line_no, error_code FROM landing_rejected_row"
+      rows: [[20, E01]]
+    - why: "no trailer reached core"
+      query: "SELECT count(*) FROM core_till_trailer"
+      rows: [[0]]
+    - why: "only the 18 complete rows before the cut are loaded"
+      query: "SELECT (SELECT count(*) FROM core_txn_line) + (SELECT count(*) FROM core_txn_payment)"
+      rows: [[18]]
+pending:
+  - requires: [T10]
+    assertion: "R01 fails (no valid trailer); R03/R04 as applicable"
+  - requires: [T11]
+    assertion: "store-day state QUARANTINED with a quarantine case"

@@ -1,0 +1,25 @@
+# S02: Exact duplicate file, same name
+# Plan 15.2 asserted outcome: DB fingerprint of core/recon/publish unchanged
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S02
+title: "Exact duplicate file, same name"
+plan_ref: "15.2 S02"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+steps:
+  - id: first
+    drop: [d1_t01]
+  - id: again
+    drop: [d1_t01]
+    expect:
+      results:
+        - {file: d1_t01, status: PARSED, is_replay: true, affected_count: 0}
+      fingerprint: {unchanged_since: first}
+expect:
+  core_matches_truth: [d1_t01]
+  counts: {landing_source_file: 1, landing_file_receipt: 2}

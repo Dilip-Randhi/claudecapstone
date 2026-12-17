@@ -1,0 +1,33 @@
+# S16: Unbalanced transaction
+# Plan 15.2 asserted outcome: QUARANTINED R07
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S16
+title: "Unbalanced transaction"
+plan_ref: "15.2 S16"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+  tampered: {gen: {store: S012, till: T01, date: "2026-12-01"}, transforms: [{op: amend, record: P, nth: 1, where: {"3": CASH}, add: {"4": 100}}, {op: amend, record: P, nth: 2, where: {"3": CASH}, add: {"4": -100}}]}
+steps:
+  - id: deliver
+    drop: [tampered]
+    expect:
+      results:
+        - {file: tampered, status: PARSED, is_replay: false, affected_count: 1}
+expect:
+  sql:
+    - why: payments move 100 paise between two transactions; the CASH total still equals the trailer
+      query: "SELECT (SELECT sum(amount_paise) FROM core_txn_payment WHERE tender_type = 'CASH') - cash_paise FROM core_till_trailer"
+      rows: [[0]]
+    - why: lines equal ground truth
+      query: "SELECT count(*) FROM core_txn_line"
+      rows: [["${d1_t01.line_count+0}"]]
+pending:
+  - requires: [T10]
+    assertion: "R07 fails (two transactions whose payments differ from their lines by +100 and -100)"
+  - requires: [T11]
+    assertion: "store-day QUARANTINED"

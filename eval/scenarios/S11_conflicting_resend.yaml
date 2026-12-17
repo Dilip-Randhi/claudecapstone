@@ -1,0 +1,47 @@
+# S11: Conflicting resend
+# Plan 15.2 asserted outcome: QUARANTINED R08; core rows unchanged; conflict recorded once even if replayed
+# Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
+# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+id: S11
+title: "Conflicting resend"
+plan_ref: "15.2 S11"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+  conflict: {gen: {store: S012, till: T01, date: "2026-12-01"}, name: POS_S012_T01_20261201_02.psv, transforms: [{op: header, set: {"5": "02"}}, {op: amend, record: L, nth: 1, where: {"4": SALE, "6": "1", "8": "0"}, add: {"7": 100, "9": 100}}]}
+  conflict3: {gen: {store: S012, till: T01, date: "2026-12-01"}, name: POS_S012_T01_20261201_03.psv, transforms: [{op: header, set: {"5": "03"}}, {op: amend, record: L, nth: 1, where: {"4": SALE, "6": "1", "8": "0"}, add: {"7": 100, "9": 100}}]}
+steps:
+  - id: first
+    drop: [d1_t01]
+  - id: conflicting
+    drop: [conflict]
+    expect:
+      results:
+        - {file: conflict, status: PARSED, is_replay: false, affected_count: 1}
+      core_matches_truth: [d1_t01]
+      sql:
+        - why: one LINE conflict recorded, OPEN
+          query: "SELECT entity, resolution, count(*) FROM core_key_conflict GROUP BY 1, 2"
+          rows: [[LINE, OPEN, 1]]
+  - id: replayed
+    drop:
+      - {file: conflict, as: replay_of_conflict.psv}
+    expect:
+      results:
+        - {file: conflict, is_replay: true, affected_count: 0}
+      fingerprint: {unchanged_since: conflicting}
+  - id: same_conflict_again
+    drop: [conflict3]
+    expect:
+      results:
+        - {file: conflict3, status: PARSED, is_replay: false, affected_count: 0}
+      fingerprint: {unchanged_since: conflicting}
+expect:
+  core_matches_truth: [d1_t01]
+  counts: {core_key_conflict: 1}
+pending:
+  - requires: [T10, T11]
+    assertion: "store-day QUARANTINED with reason R08 (quarantine case opened)"
