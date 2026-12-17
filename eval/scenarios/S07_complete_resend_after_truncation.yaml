@@ -24,9 +24,12 @@ steps:
       core_matches_truth: [d1_t01]
 expect:
   core_matches_truth: [d1_t01]
-  counts: {core_key_conflict: 0, core_till_trailer: 1}
-pending:
-  - requires: [T10, T11]
-    assertion: "case AUTO_RESOLVED and store-day PROVISIONAL after the resend"
-  - requires: [T12]
-    assertion: "published figures equal ground truth"
+  counts: {core_key_conflict: 0, core_till_trailer: 1, publish_store_day_sales: 1, publish_restatement: 0}
+  invariants: holds
+  sql:
+    - why: the quarantine case was AUTO_RESOLVED by the data (DATA_COMPLETED) and the store-day is PROVISIONAL
+      query: "SELECT (SELECT status FROM recon_quarantine_case), (SELECT resolution_action FROM recon_quarantine_case), (SELECT status FROM recon_store_day_state), (SELECT under_review FROM recon_store_day_state)"
+      rows: [[AUTO_RESOLVED, DATA_COMPLETED, PROVISIONAL, 0]]
+    - why: published figures (version 1, nothing was published while quarantined) equal the generator totals
+      query: "SELECT version, status, net_sales_paise = ${d1_t01.net}, cash_paise = ${d1_t01.cash}, card_paise = ${d1_t01.card}, upi_paise = ${d1_t01.upi}, txn_count = ${d1_t01.txn_count}, line_count = ${d1_t01.line_count} FROM publish_store_day_sales"
+      rows: [[1, PROVISIONAL, 1, 1, 1, 1, 1, 1]]

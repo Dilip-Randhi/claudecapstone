@@ -23,9 +23,5 @@ steps:
       fingerprint: {unchanged_since: first}
 expect:
   core_matches_truth: [d1_t01]
-  counts: {landing_source_file: 2, core_key_conflict: 0}
-pending:
-  - requires: [T12]
-    assertion: "no new published version and no restatement row for the store-day"
-  - requires: [T11]
-    assertion: "no recon state transition caused by the re-export"
+  counts: {landing_source_file: 2, core_key_conflict: 0, publish_store_day_sales: 1, publish_restatement: 0, recon_state_transition: 1}
+  invariants: holds

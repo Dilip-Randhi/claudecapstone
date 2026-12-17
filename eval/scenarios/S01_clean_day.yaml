@@ -23,11 +23,18 @@ steps:
         - {file: d1_t03, status: PARSED, is_replay: false, affected_count: 1}
 expect:
   core_matches_truth: [d1_t01, d1_t02, d1_t03]
-  counts: {core_key_conflict: 0, core_till_trailer: 3}
-pending:
-  - requires: [T10, T11]
-    assertion: "store-day S012 2026-12-01 is PROVISIONAL (3/3 tills, all rules pass)"
-  - requires: [T12]
-    assertion: "published version 1 figures equal ground truth for the store-day"
-  - requires: [T12]
-    assertion: "lineage complete: every published figure traces to file and line"
+  counts: {core_key_conflict: 0, core_till_trailer: 3, publish_store_day_sales: 1, publish_restatement: 0, recon_quarantine_case: 0}
+  invariants: holds
+  sql:
+    - why: the store-day is PROVISIONAL with 3/3 tills, all rules pass (24 check results, none failed)
+      query: "SELECT (SELECT status FROM recon_store_day_state), (SELECT tills_reconciled FROM recon_store_day_state), (SELECT count(*) FROM recon_check_result), (SELECT count(*) FROM recon_check_result WHERE passed = 0)"
+      rows: [[PROVISIONAL, 3, 24, 0]]
+    - why: published version 1 (PROVISIONAL, 3/3 tills) equals the generator totals of the three tills, to the paisa
+      query: "SELECT version, status, tills_reported, sales_paise = ${d1_t01.sales} + ${d1_t02.sales} + ${d1_t03.sales}, returns_paise = ${d1_t01.returns} + ${d1_t02.returns} + ${d1_t03.returns}, discount_paise = ${d1_t01.discount} + ${d1_t02.discount} + ${d1_t03.discount}, net_sales_paise = ${d1_t01.net} + ${d1_t02.net} + ${d1_t03.net}, cash_paise = ${d1_t01.cash} + ${d1_t02.cash} + ${d1_t03.cash}, card_paise = ${d1_t01.card} + ${d1_t02.card} + ${d1_t03.card}, upi_paise = ${d1_t01.upi} + ${d1_t02.upi} + ${d1_t03.upi}, txn_count = ${d1_t01.txn_count} + ${d1_t02.txn_count} + ${d1_t03.txn_count}, line_count = ${d1_t01.line_count} + ${d1_t02.line_count} + ${d1_t03.line_count} FROM publish_store_day_sales"
+      rows: [[1, PROVISIONAL, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1]]
+    - why: lineage is complete (one file per till; lineage net and line rows equal the published figures)
+      query: "SELECT count(*), sum(l.net_paise) = p.net_sales_paise, sum(l.line_rows) = p.line_count FROM publish_figure_lineage l JOIN publish_store_day_sales p ON p.version = l.version"
+      rows: [[3, 1, 1]]
+    - why: every core line resolves to a source file and a line number inside it
+      query: "SELECT count(*) FROM core_txn_line l WHERE l.source_line_no < 2 OR NOT EXISTS (SELECT 1 FROM landing_source_file f WHERE f.file_id = l.source_file_id)"
+      rows: [[0]]

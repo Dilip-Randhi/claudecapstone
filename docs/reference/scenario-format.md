@@ -38,7 +38,8 @@ steps:                       # executed in order
     at: "2026-12-02T00:05:00+05:30"   # optional: set the clock before the step (clock +1 s before ingest)
     drop: [d1_t01, {file: d1_t01, as: renamed.psv}]    # files written to incoming, then one ingest run
     replay_archive: true     # alternative/addition: re-drop every previously delivered file, original bytes
-    action: {kind: finalise} # NOT executable yet (T11-T16): the scenario must declare pending items
+    action: {kind: finalise} # executable kinds: finalise, record_till_closure, remove_till_closure (T13);
+                             # backfill / release (T15, T16) are not executable yet: the scenario must declare pending items
     expect: {...}            # assertions evaluated after this step
 expect: {...}                # assertions evaluated after the last step
 pending:                     # outcomes that need later tasks; at least one item per unexecutable action
@@ -70,12 +71,18 @@ re-sealed with a valid CRC (record fields are indexed from 0 = record type, befo
 | `core_matches_truth` | list of file ids: core lines, distinct transactions, net, tender sums and the trailer of that till-day equal ground truth exactly (integer paise) |
 | `fingerprint` | `{unchanged_since: step}` or `{changed_since: step}` on `db_fingerprint` (sha256 over core, recon, publish tables) |
 | `sql` | list of `{why, query, rows}`: read-only query on the database, exact row equality. `${file.field[+-N]}` in `query` or a whole row value is replaced by a ground-truth integer (`txn_count`, `line_count`, `record_count`, `net`, `cash`, ...) |
+| `invariants` | `holds`: global invariants I1-I6 (`posrecon.ops.invariants.check_all`) have no violation |
+| `as_of` | list of `{at, versions: [[store, date, version, status], ...]}`: `figures_as_of(at)` returns exactly those versions (`[]` = nothing published) |
 | `order_independent` | (end only) the scenario is re-run with its steps in reverse order on a fresh database; the core business content (no file/run ids or load times) must be identical |
 
 The fingerprint covers `recon_*` and `publish_*` tables too, so fingerprint assertions become stronger
 automatically when T10-T13 write to those tables.
 
-## Status after T09
+Actions (T13): `finalise` runs one recorded FINALISE run; `record_till_closure` / `remove_till_closure` take
+`store`, `till`, `date` (and `reason`) and write master data with the admin engine. The clock is advanced one second
+before an action, as before an ingest.
+
+## Status after T09 (updated after T12/T13: S01, S04, S07, S08, S13, S20 now PASS; S09, S10 PENDING only on T17)
 
 See the table in `docs/implementation-status.md`. S02, S03, S21 and S22 are PASS. The other 21 scenarios are
 PENDING because the plan outcome (R01-R08 results, QUARANTINED / PROVISIONAL / FINAL, versions and

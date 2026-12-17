@@ -18,8 +18,12 @@ _EXPECT_KEYS = {
     "core_matches_truth",
     "fingerprint",
     "sql",
+    "invariants",
+    "as_of",
     "order_independent",
 }
+# Action kinds the runner can execute (T13). Others (backfill, release: T15/T16) must declare pending items.
+EXECUTABLE_ACTIONS = frozenset({"finalise", "record_till_closure", "remove_till_closure"})
 _STEP_KEYS = {"id", "at", "drop", "replay_archive", "action", "expect"}
 _TOP_KEYS = {
     "id", "title", "plan_ref", "seed", "clock", "master", "files", "steps", "expect", "pending",
@@ -119,8 +123,12 @@ def parse_scenario(path: Path) -> Scenario:
             or not all(isinstance(t, str) and _TASK_RE.fullmatch(t) for t in p["requires"])
         ):
             raise ScenarioError(f"{path.name}: pending items need assertion and requires [Txx]")
-    has_action = any("action" in s for s in steps)
-    if has_action and not pending:
+    unexecutable = [
+        s["action"]
+        for s in steps
+        if "action" in s and s["action"].get("kind") not in EXECUTABLE_ACTIONS
+    ]
+    if unexecutable and not pending:
         raise ScenarioError(f"{path.name}: action steps cannot run yet: declare pending items")
     has_checks = bool(expect) or any(s["expect"] for s in steps)
     if not has_checks and not pending:

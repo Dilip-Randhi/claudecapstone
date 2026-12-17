@@ -22,7 +22,7 @@ Source: Final plan v1.0 §18 (outline), expanded using §10.3, §11, §12.3, §1
 
 ## 3. TILL_OVERDUE (WARN)
 
-Contact the store. If the till did not trade, an admin records a till closure; the day finalises at the next finalise run (hourly; Pending T13).
+Contact the store. If the till did not trade, an admin records a till closure; the day finalises at the next finalise run (`posrecon finalise`, hourly once T14 schedules it; `posrecon invariants` checks I1-I6).
 
 ## 4. RESTATED_FINAL (HIGH)
 

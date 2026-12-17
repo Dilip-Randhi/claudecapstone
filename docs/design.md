@@ -309,6 +309,16 @@ evaluate_store_day(store, date, run):
   COMMIT
 ```
 
+#### 8.5.1 Implementation notes (T12/T13, 2026-12-17)
+
+- **One transaction.** `evaluate_in_transaction` calls `publish.publish_store_day` after the decision; version, lineage, restatement and `recon_store_day_state.current_version` commit or roll back with the evaluation. `EvaluationOutcome` carries `publication` and `overdue` into the `after_decision` hook (T17 alerts, T15 release).
+- **Figures** come from `core_*` rows of the reconciled tills only (`publish/publish.sql`, set-based, `returns_paise` positive). `figures_hash` = sha256 of the canonical JSON of the nine figures, the status and tills expected / reported (field order cannot matter). Same hash as the current version: nothing is written.
+- **New version**: the current one gets `superseded_at` (the only column ever updated), version n+1 is inserted, its lineage (one row per contributing source file: lines, payments, net; trailer-only files count with 0) is inserted, the pointer is set. PROVISIONAL to FINAL with identical figures is a new version without a restatement.
+- **Restatement** (only if a figure differs): HIGH and `was_final` if the replaced version was FINAL (T17 raises RESTATED_FINAL from `PublicationResult.restated_final`); reason BACKFILL / RELEASE by run mode, RESEND_COMPLETION if the day was QUARANTINED, else LATE_FILE; `trigger_file_id` = the latest file contributing to the new version but not the old (OD-10).
+- **Quarantined day** keeps its last version; `under_review = 1` while QUARANTINED and a version exists. As-of: `publish.figures_as_of(conn, at, store_id=, business_date=)`; history: `version_history`.
+- **Invariants** `ops/invariants.py`: `check_i1` ... `check_i6`, `check_all`; CLI `posrecon invariants` (exit 1 on a violation).
+- **Finalisation** `recon/finalise.py`: `finalise_due` / `run_finalise` (FINALISE run) re-evaluate AWAITING / PROVISIONAL days whose `finalise_after` (ReconConfig, D+2 06:00 IST, OD-4) has passed; overdue (`recon/overdue.py`) is set when the cutoff passed and an expected till has sent nothing, and cleared when the till arrives, is closed or the day is FINAL. `record_till_closure` / `remove_till_closure` write `ref_till_closure` (admin engine); CLI `posrecon finalise`.
+
 ### 8.6 Concurrency (§9.6)
 
 - Ingest runs one at a time (Dagster run-queue tag limit 1). Store-day evaluation can run in parallel because the advisory lock serialises work per store-day.

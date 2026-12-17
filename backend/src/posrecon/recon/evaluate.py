@@ -1,8 +1,10 @@
 """evaluate_store_day: rules R01-R08 -> state machine -> quarantine case, ONE transaction per store-day.
 
-Writes only ``recon_*`` (check results, store-day state, transitions, quarantine case). Never publishes (T12),
-never finalises on a schedule (T13), raises no alerts (T17) and executes no release (T15): those plug in through
-``after_decision`` (called inside the same transaction with the outcome) and the fields of ``EvaluationOutcome``.
+Writes ``recon_*`` (check results, store-day state, transitions, quarantine case, overdue flag) and, through
+``posrecon.publish.publish_store_day`` in the same transaction, ``publish_*`` (T12). It never finalises on a
+schedule (that is ``recon.finalise``, T13), raises no alerts (T17) and executes no release (T15): later steps plug
+in through ``after_decision`` (called inside the same transaction with the outcome, which carries the
+``PublicationResult`` and ``OverdueStatus``).
 
 Idempotent: if the rule results, the state row and the case evidence equal what is stored, NOTHING is written
 (no new rows, ``last_evaluated_run`` untouched), so re-evaluating unchanged data leaves the DB fingerprint
@@ -13,7 +15,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, time
 from typing import Any
 
@@ -24,6 +26,7 @@ from posrecon.config import Settings
 from posrecon.db.engine import transaction
 from posrecon.db.queries import EXPECTED_TILLS_SQL
 from posrecon.db.timeutil import to_db_ts
+from posrecon.publish.publish import PublicationResult, publish_store_day
 from posrecon.recon.codes import (
     SYSTEM_ACTOR,
     CaseChange,
@@ -32,6 +35,7 @@ from posrecon.recon.codes import (
     TransitionReason,
 )
 from posrecon.recon.facts import TillFacts, load_till_facts
+from posrecon.recon.overdue import OverdueStatus, sync_overdue
 from posrecon.recon.quarantine import (
     auto_resolve_case,
     build_evidence,
@@ -76,6 +80,10 @@ class EvaluationOutcome:
     case_change: CaseChange = CaseChange.NONE
     case_id: int | None = None
     wrote: bool = False  # False: identical to what was stored, nothing was written
+    publication: PublicationResult | None = None  # T12: set before ``after_decision`` runs
+    overdue: OverdueStatus | None = (
+        None  # T13: overdue flag / missing tills (TILL_OVERDUE data for T17)
+    )
 
     @property
     def status_changed(self) -> bool:
@@ -268,7 +276,26 @@ def evaluate_in_transaction(
         case_id=case_id,
         wrote=wrote,
     )
-    if after_decision is not None:
+    # T12: publish in the SAME transaction (version, lineage, restatement, current pointer).
+    publication = publish_store_day(conn, clock, outcome, run_id=run_id)
+    # T13: overdue flag at the finalisation cutoff.
+    overdue = sync_overdue(
+        conn,
+        store_id=store_id,
+        business_date=business_date,
+        status=status,
+        expected=expected,
+        received=outcome.received_tills,
+        now=now,
+        finalise_after=after,
+    )
+    outcome = replace(
+        outcome,
+        publication=publication,
+        overdue=overdue,
+        wrote=outcome.wrote or publication.published,
+    )
+    if after_decision is not None:  # T17 alerts / later steps; same transaction
         after_decision(conn, outcome)
     return outcome
 
@@ -321,6 +348,10 @@ class ReconcileSummary:
     @property
     def quarantined(self) -> int:
         return sum(o.status is StoreDayStatus.QUARANTINED for o in self.outcomes)
+
+    @property
+    def published(self) -> int:
+        return sum(o.publication is not None and o.publication.published for o in self.outcomes)
 
 
 def reconcile_affected(

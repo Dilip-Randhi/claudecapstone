@@ -74,4 +74,24 @@ class CaseChange(StrEnum):
     NONE = "NONE"
 
 
+class RestatementReason(StrEnum):
+    """Why a published figure changed; equals the CHECK list of ``publish_restatement.reason_code``."""
+
+    LATE_FILE = (
+        "LATE_FILE"  # new data (a late till file, ...) changed the figures of a published day
+    )
+    RESEND_COMPLETION = (
+        "RESEND_COMPLETION"  # a quarantined day with a version was completed by data
+    )
+    RELEASE = "RELEASE"  # an approver release (T15; scenario S25)
+    BACKFILL = "BACKFILL"  # a backfill run republished different figures (T16; scenario S23)
+
+
+class Severity(StrEnum):
+    """Severity of a restatement (``publish_restatement.severity``): HIGH when a FINAL figure changed."""
+
+    INFO = "INFO"
+    HIGH = "HIGH"
+
+
 SYSTEM_ACTOR = "system"

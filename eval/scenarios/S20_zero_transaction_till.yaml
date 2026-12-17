@@ -25,6 +25,7 @@ expect:
     - why: the zero till has a trailer with net 0 and no lines or payments
       query: "SELECT (SELECT net_sales_paise FROM core_till_trailer WHERE till_id = 'T01'), (SELECT count(*) FROM core_txn_line WHERE till_id = 'T01'), (SELECT count(*) FROM core_txn_payment WHERE till_id = 'T01')"
       rows: [[0, 0, 0]]
-pending:
-  - requires: [T11, T12]
-    assertion: "the zero-transaction till counts towards completeness (3/3) and adds net 0"
+    - why: the zero-transaction till counts towards completeness (3/3 reported) and adds net 0 to the published figures
+      query: "SELECT tills_reported, tills_expected, net_sales_paise = ${d1_t02.net} + ${d1_t03.net}, txn_count = ${d1_t02.txn_count} + ${d1_t03.txn_count} FROM publish_store_day_sales"
+      rows: [[3, 3, 1, 1]]
+  invariants: holds

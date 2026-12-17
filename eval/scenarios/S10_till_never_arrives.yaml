@@ -22,15 +22,28 @@ steps:
   - id: cutoff
     at: "2026-12-05T00:05:00+05:30"
     action: {kind: finalise}
+    expect:
+      sql:
+        - why: at the cutoff the day is PROVISIONAL with 2/3 tills, flagged overdue, never FINAL while T03 is missing
+          query: "SELECT status, tills_expected, tills_reconciled, overdue, current_version FROM recon_store_day_state"
+          rows: [[PROVISIONAL, 3, 2, 1, 1]]
+      counts: {publish_store_day_sales: 1}
   - id: closure
     at: "2026-12-06T00:05:00+05:30"
-    action: {kind: record_till_closure, store: S012, till: T03, date: "2026-12-01"}
+    action: {kind: record_till_closure, store: S012, till: T03, date: "2026-12-01", reason: "till out of service"}
+  - id: after_closure
+    at: "2026-12-06T01:05:00+05:30"
+    action: {kind: finalise}
 expect:
-  counts: {core_till_trailer: 2}
+  counts: {core_till_trailer: 2, publish_store_day_sales: 2, publish_restatement: 0}
+  invariants: holds
+  sql:
+    - why: after the closure for T03 is recorded the store-day is FINAL with 2/2 expected tills and the overdue flag is cleared
+      query: "SELECT status, tills_expected, tills_reconciled, overdue, current_version FROM recon_store_day_state"
+      rows: [[FINAL, 2, 2, 0, 2]]
+    - why: the FINAL version has the same figures as the PROVISIONAL one (status change only)
+      query: "SELECT version, status, tills_expected, tills_reported, net_sales_paise = ${d1_t01.net} + ${d1_t02.net} FROM publish_store_day_sales ORDER BY version"
+      rows: [[1, PROVISIONAL, 3, 2, 1], [2, FINAL, 2, 2, 1]]
 pending:
-  - requires: [T11, T12]
-    assertion: "PROVISIONAL with 2/3 tills; never FINAL while T03 is missing"
-  - requires: [T13, T17]
-    assertion: "TILL_OVERDUE alert at the cutoff, raised once"
-  - requires: [T13]
-    assertion: "after the till closure for T03 is recorded the store-day becomes FINAL"
+  - requires: [T17]
+    assertion: "TILL_OVERDUE alert at the cutoff, raised once (the overdue data is in recon_store_day_state.overdue)"

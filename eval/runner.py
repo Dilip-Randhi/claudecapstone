@@ -26,13 +26,16 @@ from typing import Any
 from sqlalchemy import text
 
 from eval.filebuild import BuiltFile, build_file
-from eval.scenario import SCENARIO_IDS, Scenario, load_scenarios
+from eval.scenario import EXECUTABLE_ACTIONS, SCENARIO_IDS, Scenario, load_scenarios
 from posrecon.clock import ManualClock
 from posrecon.db.engine import create_db_engine, transaction
 from posrecon.db.init import init_database
 from posrecon.db.roles import DbRole
 from posrecon.ingest.registry import IngestResult, ingest_incoming
 from posrecon.ops.fingerprint import db_fingerprint
+from posrecon.ops.invariants import check_all
+from posrecon.publish.publish import figures_as_of
+from posrecon.recon.finalise import record_till_closure, remove_till_closure, run_finalise
 
 SCENARIO_DIR = Path(__file__).parent / "scenarios"
 CODE_VERSION = "scenario-runner"
@@ -150,10 +153,36 @@ class _Run:
             steps.reverse()
         for step in steps:
             if "action" in step:
-                continue  # not executable yet: the scenario declares it pending
+                if step["action"].get("kind") not in EXECUTABLE_ACTIONS:
+                    continue  # not executable yet (backfill, release): the scenario declares it pending
+                if "at" in step:
+                    self.clock.set(datetime.fromisoformat(str(step["at"])))
+                self._run_action(step)
+                continue
             if "at" in step:
                 self.clock.set(datetime.fromisoformat(str(step["at"])))
             self._run_step(step)
+
+    def _run_action(self, step: dict[str, Any]) -> None:
+        """Execute a T13 action: finalise run, till closure recorded / removed (master data = admin role)."""
+        act = step["action"]
+        kind = act["kind"]
+        self.clock.advance(timedelta(seconds=1))
+        if kind == "finalise":
+            run_finalise(self.pipeline, self.clock, code_version=CODE_VERSION)
+        elif kind == "record_till_closure":
+            record_till_closure(
+                self.admin,
+                str(act["store"]),
+                str(act["till"]),
+                str(act["date"]),
+                str(act.get("reason", "scenario: till did not trade")),
+            )
+        else:  # remove_till_closure
+            remove_till_closure(self.admin, str(act["store"]), str(act["till"]), str(act["date"]))
+        self.step_results[step["id"]] = {}
+        self.step_fp[step["id"]] = db_fingerprint(self.pipeline)
+        self.evaluate(step["expect"], step["id"], {})
 
     def _run_step(self, step: dict[str, Any]) -> None:
         names: dict[str, str] = {}  # file id -> delivered name (for result assertions)
@@ -190,6 +219,8 @@ class _Run:
             "core_matches_truth": self._truth,
             "fingerprint": self._fingerprint,
             "sql": self._sql,
+            "invariants": self._invariants,
+            "as_of": self._as_of,
         }
         for key, value in expect.items():
             if key == "order_independent":
@@ -233,6 +264,22 @@ class _Run:
                 self.add(f"{where}: db fingerprint changed since {step_id}", not same, "same")
             else:
                 raise ValueError(f"unknown fingerprint check {kind!r}")
+
+    def _invariants(self, expected: object, where: str, names: dict[str, str]) -> None:
+        """I1-I6 (``posrecon.ops.invariants``) all hold."""
+        with self.pipeline.connect() as conn:
+            violations = [str(v) for v in check_all(conn)]
+        self.add(f"{where}: invariants I1-I6 hold", not violations, "; ".join(violations))
+
+    def _as_of(self, expected: list[dict[str, Any]], where: str, names: dict[str, str]) -> None:
+        """``figures_as_of`` at an instant returns exactly the listed versions (``[]`` = nothing published)."""
+        for item in expected:
+            at = datetime.fromisoformat(str(item["at"]))
+            with self.pipeline.connect() as conn:
+                got = figures_as_of(conn, at)
+            tags = [(r["store_id"], r["business_date"], r["version"], r["status"]) for r in got]
+            want = [tuple(w) for w in item["versions"]]
+            self.add(f"{where}: as-of {item['at']} returns {want}", tags == want, f"got {tags}")
 
     def _subst(self, text_: str) -> str:
         """Replace ``${fileid.field+N}`` with ground-truth integers (docs/reference/scenario-format.md)."""

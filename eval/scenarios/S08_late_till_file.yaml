@@ -28,9 +28,19 @@ steps:
         - {file: d1_t03, status: PARSED, is_replay: false, affected_count: 1}
 expect:
   core_matches_truth: [d1_t01, d1_t02, d1_t03]
-  counts: {core_till_trailer: 3, core_key_conflict: 0}
-pending:
-  - requires: [T12]
-    assertion: "version 1 published with 2/3 tills; version 2 published when the late till arrives"
-  - requires: [T12, T13]
-    assertion: "restatement LATE_FILE (INFO) with delta = late till net; as-of before the arrival returns v1"
+  counts: {core_till_trailer: 3, core_key_conflict: 0, publish_store_day_sales: 2, publish_restatement: 1}
+  invariants: holds
+  sql:
+    - why: version 1 had 2/3 tills; version 2 (3/3) is current and equals the three generator totals
+      query: "SELECT version, status, tills_reported, superseded_at IS NULL, net_sales_paise = ${d1_t01.net} + ${d1_t02.net} + ${d1_t03.net} FROM publish_store_day_sales ORDER BY version"
+      rows: [[1, PROVISIONAL, 2, 0, 0], [2, PROVISIONAL, 3, 1, 1]]
+    - why: version 1 net equals the two on-time tills
+      query: "SELECT net_sales_paise = ${d1_t01.net} + ${d1_t02.net} FROM publish_store_day_sales WHERE version = 1"
+      rows: [[1]]
+    - why: restatement LATE_FILE, INFO, delta = the late till's net, triggered by the late file
+      query: "SELECT from_version, to_version, reason_code, severity, was_final, delta_paise = ${d1_t03.net}, trigger_file_id = (SELECT file_id FROM landing_source_file WHERE till_id = 'T03') FROM publish_restatement"
+      rows: [[1, 2, LATE_FILE, INFO, 0, 1, 1]]
+  as_of:
+    - {at: "2026-12-01T23:00:00+05:30", versions: []}
+    - {at: "2026-12-02T12:00:00+05:30", versions: [[S012, "2026-12-01", 1, PROVISIONAL]]}
+    - {at: "2026-12-02T16:00:00+05:30", versions: [[S012, "2026-12-01", 2, PROVISIONAL]]}

@@ -251,7 +251,8 @@ def test_s11_conflicting_resend_quarantines_r08_and_stays_quarantined(world: Wor
     bad[0] = reseal_at(recs[0], **{"5": "02"})
     world.drop("POS_S012_T02_20261201_02.psv", join(bad))
     world.ingest()
-    assert state(world) == ("QUARANTINED", 4, 4, 3, 0)
+    # v1 (PROVISIONAL, published before the conflict) stays visible and is flagged under review (T12)
+    assert state(world) == ("QUARANTINED", 4, 4, 3, 1)
     assert failed_codes(world) == {"R08"}
     assert transitions(world) == [(None, "PROVISIONAL"), ("PROVISIONAL", "QUARANTINED")]
     # replaying the same conflicting file changes nothing (idempotent; conflict recorded once)

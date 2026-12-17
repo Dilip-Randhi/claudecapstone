@@ -79,9 +79,9 @@ def test_wrong_reject_code_is_a_failure(scen_dir: Path) -> None:
 
 
 def test_pending_is_never_a_pass() -> None:
-    (s01,) = only(SCENARIO_DIR, "S01")
-    assert s01.status == PENDING and s01.passed_checks == len(s01.checks) > 0
-    assert s01.requires == ["T10", "T11", "T12"]
+    (s09,) = only(SCENARIO_DIR, "S09")  # everything provable passes; the T17 alert stays pending
+    assert s09.status == PENDING and s09.passed_checks == len(s09.checks) > 0
+    assert s09.requires == ["T17"]
     results = [ScenarioResult("S01", "x", PENDING), ScenarioResult("S02", "y", PASS)]
     assert exit_code(results, [], 25, strict=False) == 0
     assert exit_code(results, [], 25, strict=True) == 1  # --strict: PENDING fails the gate
@@ -90,8 +90,11 @@ def test_pending_is_never_a_pass() -> None:
 
 
 def test_provable_scenarios_pass_for_real() -> None:
-    results = {r.id: r for r in only(SCENARIO_DIR, "S02", "S03", "S21", "S22")}
-    assert {r.status for r in results.values()} == {PASS}
+    ids = ("S01", "S02", "S03", "S04", "S07", "S08", "S13", "S20", "S21", "S22")
+    results = {r.id: r for r in only(SCENARIO_DIR, *ids)}
+    assert {r.status for r in results.values()} == {
+        PASS
+    }  # T12/T13 flipped S01, S04, S07, S08, S13, S20
     assert all(len(r.checks) >= 3 for r in results.values())
 
 
@@ -141,9 +144,9 @@ def test_action_steps_must_declare_pending(scen_dir: Path) -> None:
 
 
 def test_pending_items_must_name_blocking_tasks(scen_dir: Path) -> None:
-    path = next(scen_dir.glob("S01_*.yaml"))
+    path = next(scen_dir.glob("S09_*.yaml"))
     path.write_text(
-        path.read_text(encoding="utf-8").replace("requires: [T10, T11]", "requires: []"),
+        path.read_text(encoding="utf-8").replace("requires: [T17]", "requires: []"),
         encoding="utf-8",
     )
     with pytest.raises(ScenarioError, match="requires"):
@@ -165,3 +168,31 @@ def test_transforms_reseal_and_truncate() -> None:
     assert not cut.endswith("\n") and len(cut.splitlines()) == 2
     with pytest.raises(ValueError, match="not found"):
         apply_transforms(raw, [{"op": "amend", "record": "P", "set": {"4": "1"}}])
+
+
+def test_publication_checks_are_real_and_can_fail(scen_dir: Path) -> None:
+    """The new invariants / as_of / publish SQL assertions fail when the outcome is wrong (no fake passes)."""
+    path = next(scen_dir.glob("S08_*.yaml"))
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace(
+            '{at: "2026-12-02T12:00:00+05:30", versions: [[S012, "2026-12-01", 1, PROVISIONAL]]}',
+            '{at: "2026-12-02T12:00:00+05:30", versions: [[S012, "2026-12-01", 2, PROVISIONAL]]}',
+        ),
+        encoding="utf-8",
+    )
+    (result,) = only(scen_dir, "S08")
+    assert result.status == FAIL
+    assert any("as-of" in c.description and not c.ok for c in result.checks)
+
+
+def test_executable_actions_need_no_pending_but_unknown_actions_do(scen_dir: Path) -> None:
+    path = next(scen_dir.glob("S10_*.yaml"))
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text[: text.index("pending:")], encoding="utf-8")
+    assert parse_scenario(path).pending == []  # finalise / till closure run for real
+    path23 = next(scen_dir.glob("S23_*.yaml"))
+    text23 = path23.read_text(encoding="utf-8")
+    path23.write_text(text23[: text23.index("pending:")], encoding="utf-8")
+    with pytest.raises(ScenarioError, match="declare pending"):
+        parse_scenario(path23)

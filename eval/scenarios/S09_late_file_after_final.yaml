@@ -1,7 +1,12 @@
 # S09: Late till file after FINAL
 # Plan 15.2 asserted outcome: New FINAL version; HIGH restatement + RESTATED_FINAL alert
 # Format: docs/reference/scenario-format.md. Only assertions the current code can prove are in `expect`;
-# everything that needs T10-T16 is listed under `pending` (never faked) and the runner reports PENDING.
+# everything that needs a later task is listed under `pending` (never faked) and the runner reports PENDING.
+#
+# How a late file reaches a FINAL day (ambiguity recorded as OD-10): FINAL needs every EXPECTED till reconciled.
+# Here T03 is recorded as closed (n-1 tills, the same path as S10), the day goes FINAL, then the closure is found to
+# be wrong and removed (master data corrected) and T03's file arrives late: the expected set grows back to 3/3, the
+# figures change and a new FINAL version is published with a HIGH restatement.
 id: S09
 title: "Late till file after FINAL"
 plan_ref: "15.2 S09"
@@ -17,9 +22,21 @@ steps:
   - id: on_time
     at: "2026-12-02T00:05:00+05:30"
     drop: [d1_t01, d1_t02]
+  - id: closure
+    at: "2026-12-04T09:00:00+05:30"
+    action: {kind: record_till_closure, store: S012, till: T03, date: "2026-12-01", reason: "till out of service"}
   - id: finalise
     at: "2026-12-05T00:05:00+05:30"
     action: {kind: finalise}
+    expect:
+      sql:
+        - why: the store-day reached FINAL (2/2 expected tills) before the late till arrived; same figures, no restatement
+          query: "SELECT version, status, tills_expected, tills_reported, net_sales_paise = ${d1_t01.net} + ${d1_t02.net} FROM publish_store_day_sales ORDER BY version"
+          rows: [[1, PROVISIONAL, 3, 2, 1], [2, FINAL, 2, 2, 1]]
+      counts: {publish_restatement: 0}
+  - id: closure_removed
+    at: "2026-12-19T09:00:00+05:30"
+    action: {kind: remove_till_closure, store: S012, till: T03, date: "2026-12-01"}
   - id: late
     at: "2026-12-20T10:00:00+05:30"
     drop: [d1_t03]
@@ -28,11 +45,18 @@ steps:
         - {file: d1_t03, status: PARSED, is_replay: false, affected_count: 1}
 expect:
   core_matches_truth: [d1_t01, d1_t02, d1_t03]
-  counts: {core_till_trailer: 3, core_key_conflict: 0}
+  counts: {core_till_trailer: 3, core_key_conflict: 0, publish_store_day_sales: 3, publish_restatement: 1}
+  invariants: holds
+  sql:
+    - why: a new FINAL version (3/3 tills) equals the three generator totals and is the only current version
+      query: "SELECT version, status, tills_expected, tills_reported, superseded_at IS NULL, net_sales_paise = ${d1_t01.net} + ${d1_t02.net} + ${d1_t03.net} FROM publish_store_day_sales WHERE version = 3"
+      rows: [[3, FINAL, 3, 3, 1, 1]]
+    - why: the restatement of the FINAL figure is HIGH, LATE_FILE, delta = the late till's net, triggered by that file
+      query: "SELECT from_version, to_version, old_status, new_status, was_final, severity, reason_code, delta_paise = ${d1_t03.net}, trigger_file_id = (SELECT file_id FROM landing_source_file WHERE till_id = 'T03') FROM publish_restatement"
+      rows: [[2, 3, FINAL, FINAL, 1, HIGH, LATE_FILE, 1, 1]]
+    - why: the day was never downgraded (PROVISIONAL, FINAL only)
+      query: "SELECT to_status FROM recon_state_transition ORDER BY transition_id"
+      rows: [[PROVISIONAL], [FINAL]]
 pending:
-  - requires: [T11, T12, T13]
-    assertion: "the store-day reached FINAL before the late till arrived"
-  - requires: [T12, T13]
-    assertion: "a new FINAL version is published with a HIGH restatement"
   - requires: [T17]
     assertion: "RESTATED_FINAL alert raised exactly once"
