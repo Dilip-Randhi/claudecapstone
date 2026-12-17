@@ -1,0 +1,50 @@
+# Pipeline image (plan 17.1): Dagster webserver + daemon, the posrecon CLI, Alembic migrations, simulator.
+# Build context = repository root:  docker build -f deploy/Dockerfile.pipeline -t posrecon-pipeline:dev .
+# Dagster code lives in backend/orchestration (T14). Override the role through the container command, e.g.
+#   dagster-daemon run -m backend.orchestration.definitions     (daemon)
+#   alembic -c /app/alembic.ini upgrade head                    (migrations)
+#   posrecon ingest ... | posrecon-sim ...                      (CLI)
+# Base is Debian trixie on purpose: the schema needs SQLite >= 3.42 (bookworm ships 3.40 and rejects
+# json_valid() in migration 0001; see docs/review-log.md).
+# Never contains the ground-truth directory (excluded by .dockerignore) or credentials.
+
+FROM python:3.12-slim-trixie AS builder
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 \
+    UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
+RUN pip install "uv==0.13.17"
+WORKDIR /build
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project --extra orchestration
+
+FROM python:3.12-slim-trixie AS runtime
+ARG APP_UID=10001
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:$PATH" \
+    PYTHONPATH=/app:/app/backend/src \
+    APP_ENV=nonprod \
+    DATABASE_PATH=/data/posrecon.db INCOMING_DIR=/data/incoming ARCHIVE_DIR=/data/archive \
+    DAGSTER_HOME=/dagster_home \
+    DAGSTER_MODULE=backend.orchestration.definitions
+RUN groupadd --system --gid ${APP_UID} posrecon \
+ && useradd --system --uid ${APP_UID} --gid posrecon --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin posrecon \
+ && mkdir -p /data /dagster_home /app && chown posrecon:posrecon /data /dagster_home
+COPY --from=builder /opt/venv /opt/venv
+# The project itself is not pip-installed (source is on PYTHONPATH), so provide the console scripts.
+RUN printf '#!/bin/sh\nexec python -m posrecon.cli "$@"\n' > /usr/local/bin/posrecon \
+ && printf '#!/bin/sh\nexec python -m generator.cli "$@"\n' > /usr/local/bin/posrecon-sim \
+ && chmod 0755 /usr/local/bin/posrecon /usr/local/bin/posrecon-sim
+WORKDIR /app
+COPY alembic.ini ./
+COPY db ./db
+COPY backend/src ./backend/src
+COPY backend/orchestration ./backend/orchestration
+COPY generator ./generator
+COPY --chmod=0755 deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
+USER posrecon
+VOLUME ["/data"]
+EXPOSE 3000
+# Meaningful for the webserver role; the daemon role overrides the healthcheck in compose.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=5 \
+  CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:3000/server_info', timeout=3)"
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["sh", "-c", "exec dagster-webserver -h 0.0.0.0 -p 3000 -m \"$DAGSTER_MODULE\""]

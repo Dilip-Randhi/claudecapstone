@@ -1,4 +1,111 @@
-# SKELETON (T27). Non-prod overlay: images tagged by git SHA from GHCR, Caddy as the only exposed service,
-# Postgres on the internal network only, containers non-root with read-only root FS, secrets from the secrets manager.
-# Depends on OPEN decision OD-2 (cloud / secrets manager). The coding agent must not use this file (guard_bash).
-services: {}
+# Non-prod overlay (plan 17.1, 16.2). Used on the VM only, together with the base file:
+#   TAG=<git-sha> GHCR_OWNER=<org-or-user> docker compose --project-directory /opt/posrecon/deploy \
+#     -f docker-compose.yml -f compose.nonprod.yml up -d
+# - images come from GHCR, tagged with the git SHA (${TAG} is mandatory, never "latest");
+# - Caddy is the only service that publishes a port (443); everything else is on the internal network;
+# - read-only root filesystems, tmpfs for /tmp, all capabilities dropped, no-new-privileges, non-root users;
+# - credentials arrive as Docker secret files from /opt/posrecon/secrets (mode 0400, owned by root, never in
+#   git or images). This is the fallback chosen by plan 16.2 while OD-2 (cloud / secrets manager) is OPEN.
+#   When OD-2 is decided, only the `secrets:` source below changes.
+# - SQLite file on the named volume posrecon_data: exactly one writer, `pipeline`. api opens it too
+#   (role separation is application-level, ADR-005).
+# Humans only: the coding agent must not run this file (guard_bash).
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [ "/tmp" ]
+  cap_drop: [ "ALL" ]
+  security_opt: [ "no-new-privileges:true" ]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  migrate:
+    <<: *hardening
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/posrecon-pipeline:${TAG:?set TAG to the git SHA}
+    build: !reset null
+    env_file: !reset []
+    pull_policy: always
+    restart: "no"
+    environment: { APP_ENV: nonprod }
+
+  pipeline:
+    <<: *hardening
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/posrecon-pipeline:${TAG:?set TAG to the git SHA}
+    build: !reset null
+    env_file: !reset []
+    pull_policy: always
+    environment: { APP_ENV: nonprod }
+    volumes: [ "posrecon_data:/data", "dagster_home:/dagster_home" ]
+    secrets: [ anthropic_api_key, alert_webhook_url ]
+
+  dagster-ui:
+    <<: *hardening
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/posrecon-pipeline:${TAG:?set TAG to the git SHA}
+    build: !reset null
+    env_file: !reset []
+    pull_policy: always
+    ports: !reset []        # reach it with an SSH tunnel to the container network, never publicly
+    environment: { APP_ENV: nonprod }
+    volumes: [ "posrecon_data:/data", "dagster_home:/dagster_home" ]
+
+  api:
+    <<: *hardening
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/posrecon-api:${TAG:?set TAG to the git SHA}
+    build: !reset null
+    env_file: !reset []
+    pull_policy: always
+    ports: !reset []
+    environment:
+      APP_ENV: nonprod
+      CORS_ORIGINS: https://${POSRECON_HOST:-localhost}
+    secrets: [ jwt_signing_key, anthropic_api_key ]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+
+  web:
+    <<: *hardening
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/posrecon-web:${TAG:?set TAG to the git SHA}
+    build: !reset null
+    pull_policy: always
+    ports: !reset []
+
+  simulator:
+    <<: *hardening
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/posrecon-pipeline:${TAG:?set TAG to the git SHA}
+    build: !reset null
+    env_file: !reset []
+    restart: "no"
+
+  caddy:
+    <<: *hardening
+    image: caddy:2.8-alpine
+    ports: [ "443:443" ]
+    environment:
+      POSRECON_HOST: ${POSRECON_HOST:-localhost}
+      POSRECON_TLS: ${POSRECON_TLS:-internal}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [ api, web ]
+    cap_add: [ "NET_BIND_SERVICE" ]
+
+secrets:
+  jwt_signing_key:
+    file: ${SECRETS_DIR:-/opt/posrecon/secrets}/jwt_signing_key
+  anthropic_api_key:
+    file: ${SECRETS_DIR:-/opt/posrecon/secrets}/anthropic_api_key
+  alert_webhook_url:
+    file: ${SECRETS_DIR:-/opt/posrecon/secrets}/alert_webhook_url
+
+volumes:
+  dagster_home:
+  caddy_data:
+  caddy_config:

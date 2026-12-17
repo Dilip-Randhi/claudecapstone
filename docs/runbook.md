@@ -46,14 +46,17 @@ Check the sensor and VM resources; run `posrecon ingest --now`; inform trading w
 
 ## 9. Deploy / rollback / restore
 
-- **Deploy:** merge to main → images tagged with git SHA → `deploy.yml` SSH → `make db-init` / `alembic upgrade head` (expand-only, SQLite) → `docker compose up -d`; previous tag recorded in `/opt/posrecon/last_good`; health gate `/readyz` within 120 s then smoke scenario S01 (Pending T27). VM/cloud details: **OPEN (OD-2)**.
-- **Rollback:** automatic on health-gate failure (redeploy `last_good` + alert); manual `make rollback TAG=<sha>` (< 5 min). Safe because migrations are expand/contract.
-- **Backup (SQLite):** online consistent copy with `sqlite3 data/posrecon.db ".backup <file>"` (or the Python `Connection.backup`), never a raw copy of the `.db` while the pipeline runs (WAL). Keep one off-host copy. Pending T27/T28.
-- **Restore:** stop pipeline and API; replace `data/posrecon.db` with the backup and delete stale `-wal`/`-shm`; run `make db-init` (applies any newer migrations); then `posrecon backfill --mode REPUBLISH` for the affected range. Restore to be tested once (Pending T27).
+Full procedures, file list and human setup steps: [deployment.md](deployment.md). Status: the scripts and workflow exist and are tested locally; **no non-prod VM exists yet** (T27 BLOCKED on OD-2). Every script takes `--dry-run`.
+
+- **Deploy:** merge to main → `deploy.yml` builds `api`, `pipeline`, `web` tagged with the git SHA → GHCR → (only when `vars.NONPROD_ENABLED == 'true'`) SSH → `deploy/deploy.sh <sha>`: `backup.sh`, pull, `alembic upgrade head` (expand-only, SQLite), `docker compose up -d`, health gate `deploy/smoke.sh --wait 120` (`/healthz`, `/readyz`; the S01 scenario hook is added by T27 final), then the SHA is written to `/opt/posrecon/last_good`. VM/cloud details: **OPEN (OD-2)**.
+- **Rollback:** automatic: a failed health gate makes `deploy.sh` call `rollback.sh <last_good>` and the workflow raises the alert. Manual (human only, target < 5 min): `make rollback TAG=<sha>` or `bash deploy/rollback.sh [--dry-run] [<sha>]`. It redeploys the tag, waits up to 120 s for `/readyz`, records `last_good` only after a pass, and on failure prints `ALERT: ROLLBACK_FAILED ...` and exits 1 (then check `docker compose ps` and `docker compose logs api pipeline`). A rollback does not restore the database; expand-only migrations keep the previous image compatible.
+- **Backup (SQLite):** `BACKUP_MODE=compose bash deploy/backup.sh` (online consistent copy through the SQLite backup API, `integrity_check`, retention 14), never a raw copy of the `.db` while the pipeline runs (WAL). Schedule nightly with cron on the VM and keep one off-host copy (**OPEN, OD-2**: where).
+- **Restore:** `BACKUP_MODE=compose bash deploy/restore.sh posrecon-<stamp>.db`: verifies the backup, stops services, keeps the current file as `.pre-restore-<ts>`, replaces it, removes stale `-wal`/`-shm`, runs migrations, restarts and smoke-tests; then `posrecon backfill --mode REPUBLISH` for the affected range. Tested on scratch files only; a restore on the VM is still to be rehearsed (T27 evidence). `make restore` still targets the old dump flow and is not used.
+- **Smoke / health:** `bash deploy/smoke.sh [--wait 120]`.
 
 ## 10. Rotate Claude API key
 
-Create the new key, update it in the secrets manager, restart the api, revoke the old key. The explainer falls back to templates meanwhile. The key is scoped to the project's workspace with a spend limit (owner: OD-5). Secrets manager choice: **OPEN (OD-2)**.
+Create the new key, write it to the `anthropic_api_key` Docker secret file on the VM (the secrets manager replaces that file source once OD-2 is decided; see [deployment.md](deployment.md) section 5), run `docker compose up -d --force-recreate api`, revoke the old key. The explainer falls back to templates meanwhile. The key is scoped to the project's workspace with a spend limit (owner: OD-5). Secrets manager choice: **OPEN (OD-2)**.
 
 ## 11. SQLite database operations
 

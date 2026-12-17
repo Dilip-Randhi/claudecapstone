@@ -99,7 +99,7 @@ plugins = ["pydantic.mypy"]
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 minversion = "8.0"
-testpaths = ["backend/tests", "generator/tests"]
+testpaths = ["backend/tests", "generator/tests", "deploy/tests"]
 pythonpath = ["backend/src", "backend", "."]
 addopts = "-ra --strict-markers --strict-config"
 markers = [

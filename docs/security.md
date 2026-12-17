@@ -20,7 +20,7 @@ Inventory: `DATABASE_URL` (per role), `ANTHROPIC_API_KEY`, `JWT_SIGNING_KEY`, `A
 
 - **Local:** `.env` created from `.env.example`, git-ignored, and denied to the coding agent. The Claude API key is never pasted into a Claude Code session.
 - **CI:** GitHub Actions encrypted secrets; the CI test run uses a stub explainer and never calls the real API.
-- **Non-prod:** a secrets manager. Recommended: the cloud's native one (Azure Key Vault or AWS Secrets Manager). Fallback: Docker secrets sourced from GitHub environment secrets at deploy. **OPEN (OD-2).**
+- **Non-prod:** a secrets manager. Recommended: the cloud's native one (Azure Key Vault or AWS Secrets Manager). Fallback: Docker secrets sourced from GitHub environment secrets at deploy. **OPEN (OD-2).** Implemented fallback (T26 PARTIAL): `deploy/compose.nonprod.yml` mounts files from `/opt/posrecon/secrets` (root, 0400) as Docker secrets and `deploy/entrypoint.sh` maps them to environment variables; images and the workflow contain no credential. The secrets-manager wiring is pending OD-2; see [deployment.md](deployment.md) section 5. Caddy runs as root with all capabilities dropped except `NET_BIND_SERVICE` (needed for port 443); every other service is non-root.
 - Key rotation: see [runbook.md](runbook.md). The API key is scoped to the project's workspace with a spend limit (OD-5).
 
 ## 3. Least privilege (§16.3, §8.5)
@@ -38,17 +38,32 @@ bandit, pip-audit, npm audit, gitleaks and trivy run on every PR and **block on 
 
 ### Findings triage register
 
-Populated by T26 (and as scans run in T04). Empty at foundation.
+Scans run locally on 2026-12-17 (Windows, working tree incl. uncommitted files). Owner is **TBD: OD-1** (no named owners yet). Expiry applies to risk acceptances; re-run all scans at the T26 gate and before the pitch.
+
+| Scanner (what ran) | Result |
+|---|---|
+| bandit `-r backend/src backend/api backend/orchestration generator eval -c pyproject.toml` | 0 High, 1 Medium, 67 Low (details below) |
+| pip-audit | No known vulnerabilities found. The project itself (`posrecon 0.1.0`) is skipped because it is not on PyPI. |
+| `npm audit` (frontend) | found 0 vulnerabilities |
+| gitleaks `dir` (default rules; `.venv`, `node_modules` and the local env file excluded) | no leaks found (2.87 MB scanned) |
+| trivy `fs` (vuln + misconfig; `.venv`, `node_modules`, `.git`, `.claude`, `generator/output`, `data` and the local env file excluded; HIGH and CRITICAL) | `uv.lock`: 0 vulnerabilities; `frontend/package-lock.json`: 0; Dockerfiles: 1 misconfiguration (below, fixed). The first attempt with the secret scanner enabled timed out on the Windows bind mount; secret scanning is covered by gitleaks. |
+| trivy `image` (OS packages of the three built images) | **NOT RUN** (needs the Docker socket from the Trivy container; CI `security.yml` should scan the pushed images) |
 
 | Finding | Severity | Decision (fixed / risk-accepted) | Owner | Expiry |
 |---|---|---|---|---|
-| – | – | – | – | – |
+| trivy DS-0002: `deploy/Dockerfile.frontend` final stage had no `USER` (nginx image default not visible to the scanner) | HIGH | **fixed**: `USER 101` (nginx-unprivileged); rebuilt, `id -u` = 101, trivy config scan of `deploy/` now 0 findings | TBD: OD-1 | n/a |
+| bandit B608 `backend/src/posrecon/ops/runs.py:68`: string-built SQL (`finish_run`) | Medium (confidence Low) | **risk-accepted (false positive)**: the only interpolated fragment comes from `_counter_sets`, which rejects any counter name not in `COUNTERS`; values are bound parameters. The `# nosec B608` marker sits on the last line of the expression, so bandit still reports it; the module owner should move it to the flagged line | TBD: OD-1 | 2027-03-17 or when `runs.py` changes |
+| bandit B311 `generator/rng.py:19`: `random.Random` | Low | **risk-accepted**: deterministic seeded generator for synthetic data, not security-relevant (reproducibility is the purpose) | TBD: OD-1 | none (design) |
+| bandit B101 (66x) in `generator/tests/test_generator.py` | Low | **risk-accepted (noise)**: test asserts. `[tool.bandit] exclude_dirs` lists `generator/tests` but on Windows the exclusion did not match, so they were reported; the Linux CI run is expected to exclude them (not verified) | TBD: OD-1 | 2027-03-17 |
+| Possible gap: ADR-005 minimum SQLite 3.35 vs migration 0001 needing a newer build (fails on 3.40.1, works on 3.46.1) | functional, not a CVE | **mitigated** in images (Debian trixie base); backend/ADR to be settled; see `docs/review-log.md` | TBD: OD-1 | n/a |
+
+Not covered by any scanner yet: OS-package CVEs of the built images (see above), `semgrep` (OD-7, OPEN), and the `compose.nonprod.yml` / workflow files (workflow linted with actionlint only).
 
 ## 6. Agent permission boundary (§16.6)
 
 | The coding agent CAN | The coding agent CANNOT |
 |---|---|
-| Read and edit the repo except denied paths; run tests, linters, `docker compose` locally; open PRs | Read `.env*`, `secrets/**`, `truth/**`; run `git push --force`, `git push` to main, or anything touching the non-prod VM; edit merged Alembic migrations; disable CI gates (`.github/workflows/**` edits need a human-reviewed PR from a named owner); merge PRs |
+| Read and edit the repo except denied paths; edit the local `.env` and `.env.example` through the file tools (OD-6) but never print their values; run tests, linters, scanners, `docker build` and the base `docker compose` file locally; open PRs | Print or read any other env variant (`.env.production*`, `.env.staging*`, `.env.nonprod*`, `.env.local*`), `secrets/**` or `truth/**`; `git push --force`, push to `main`, `--no-verify`; merge PRs or run `gh workflow`; use `compose.nonprod.yml`, `make deploy`/`rollback`, ssh/scp, terraform/cloud CLIs/kubectl/helm (anything touching the non-prod VM); edit merged Alembic migrations; disable CI gates (workflow edits need a human-reviewed PR from a named owner) |
 
 Enforcement: permissions in `.claude/settings.json` plus hooks in `.claude/hooks/`:
 
@@ -60,7 +75,7 @@ Enforcement: permissions in `.claude/settings.json` plus hooks in `.claude/hooks
 | `post_edit_lint` | PostToolUse: ruff format + check (and mypy on `src/`) on edited Python files |
 | `stop_tests` | Stop: runs unit tests for touched packages before the agent says "done" |
 
-Pre-commit also checks gitleaks, ruff, eslint, and that `src/` never imports from `generator/` or reads `truth/`. `.env.example` handling is OPEN (OD-6).
+Pre-commit also checks gitleaks, ruff, eslint, and that `src/` never imports from `generator/` or reads `truth/`. `.env` / `.env.example` handling was resolved in OD-6 (see the last section).
 
 ## 7. Known limitations relevant to security (§22.2)
 

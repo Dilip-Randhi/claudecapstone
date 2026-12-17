@@ -1,1 +1,37 @@
-# SKELETON (T27): TLS reverse proxy; only Caddy exposes 443. Hostname depends on OD-2. No content yet.
+# TLS reverse proxy for the non-prod VM (plan 17.1). Caddy is the ONLY service that publishes a port (443).
+# POSRECON_HOST: public DNS name of the VM (OD-2, set in /opt/posrecon/nonprod.env).
+# POSRECON_TLS: "internal" (Caddy's own CA, default, browsers will warn) or an ACME contact e-mail for a
+# public certificate (needs the DNS name to resolve to the VM and 443 reachable for the TLS-ALPN challenge).
+{
+	auto_https disable_redirects
+	admin off
+}
+
+{$POSRECON_HOST:localhost} {
+	tls {$POSRECON_TLS:internal}
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Liveness of the proxy itself (used by the Caddy healthcheck and smoke.sh).
+	respond /proxy-healthz 200
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	# Probes are exposed through the proxy for the deploy health gate.
+	handle /healthz {
+		reverse_proxy api:8000
+	}
+	handle /readyz {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:8080
+	}
+}

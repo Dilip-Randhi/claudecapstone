@@ -33,3 +33,19 @@ Legend: DONE = implemented and verified by executed tests; PARTIAL; MISSING; CHA
 | SQL cache store (`ops.explainer_cache`), persistent daily budget ledger, API endpoint, evidence query from the DB | MISSING (T22b) | `CacheStore` protocol and `Budget` are ready to be backed by SQL |
 | Live call against the real Anthropic API | NOT VERIFIED | no key available; `AnthropicTransport` is `pragma: no cover`; temperature is sent via `extra_body` because the installed SDK's `create()` has no `temperature` parameter, and newer models may reject it; check on first live run |
 | Placeholder token prices | ASSUMPTION | default 1/5 USD per million tokens, configurable per model through `ExplainerClient(prices=...)`; not verified against current price list |
+
+## T26 / T27 / T28 infrastructure (2026-12-17)
+| Item | Status | Evidence / notes |
+|---|---|---|
+| T26 security triage and secrets | PARTIAL | bandit, pip-audit, npm audit, gitleaks, trivy fs actually run and triaged in `docs/security.md`; one HIGH (frontend image ran without `USER`) fixed. NOT RUN: trivy image scan, semgrep (OD-7). Secrets-manager wiring BLOCKED on OD-2 (Docker secret file fallback implemented) |
+| T27 IaC (Dockerfiles, compose, Caddy, scripts, deploy.yml) | BLOCKED (IaC ready) | No VM, no deploy, no rollback demonstration (needs a human and OD-2); T14/T18 modules must exist for the health gate to pass |
+| Docker images | BUILT and run locally | api 333 MB, pipeline 510 MB, web 74.9 MB. `alembic upgrade head` ran inside the pipeline image on a read-only root filesystem with a fresh volume (WAL, 67 schema objects). Web image serves `/healthz`, healthy, uid 101. The api image starts but exits: `backend.api.main` does not exist yet (T18). Dagster image has `dagster 1.13.34`, but no orchestration module exists (T14) |
+| `docker compose -f deploy/docker-compose.yml config -q` | PASS | services not started |
+| `compose.nonprod.yml` validation | NOT RUN | project hook forbids any command that names it; syntax unverified by compose |
+| shellcheck (koalaman/shellcheck:stable, `-x`) on all scripts | PASS | |
+| actionlint (rhysd/actionlint) on `deploy.yml` | PASS | |
+| `deploy/tests/test_scripts.py` | 28 passed | dry-run, tag validation, rollback/deploy logic with a fake docker and a local health server, real SQLite backup/retention/restore. Not in `pyproject` `testpaths` yet |
+| Backup / restore on a real VM, off-host copy | NOT DONE | scratch SQLite files only |
+| S01 smoke hook | MISSING | `SMOKE_SCENARIO_CMD` hook ready; scenario runner is a stub (T09) |
+| Finding | `python:3.12-slim-bookworm` (SQLite 3.40.1) cannot run migration 0001 (`unsafe use of json_valid()`); images use trixie (3.46.1); ADR-005 minimum version (3.35) needs correcting |
+| T28 runbook | PARTIAL | runbook section 9 and `docs/deployment.md` updated; README and one-page summary not part of this change |

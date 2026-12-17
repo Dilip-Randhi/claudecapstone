@@ -1,19 +1,133 @@
-# SKELETON (T27). Deploy to NON-PROD on merge to main: build images (tag = git SHA) -> GHCR -> SSH -> alembic upgrade head
-# (expand-only) -> docker compose up -> health gate (/readyz within 120 s + smoke S01) -> automatic rollback to last_good.
-# Depends on OPEN decision OD-2 (cloud, secrets manager). Disabled until then: manual trigger only, and it fails by design.
-# Humans only: the coding agent must not edit, trigger or disable workflows.
+# Deploy to NON-PROD (plan 17, T27). On push to main (and manually): build the three images tagged with the git SHA,
+# push them to GHCR, then deploy over SSH: backup -> migrate (alembic upgrade head, expand-only) -> compose up -d ->
+# health gate (/readyz within 120 s + smoke) -> automatic rollback to /opt/posrecon/last_good on failure -> alert.
+# All remote logic lives in deploy/deploy.sh (tested locally in dry-run mode, deploy/tests).
+#
+# The deploy job is SKIPPED until a human provisions the VM and sets the repository/environment VARIABLE
+# NONPROD_ENABLED=true (OD-2 is OPEN: no cloud, no secrets exist yet). Steps: docs/deployment.md section 2.
+# Required in the GitHub environment `nonprod`: secrets DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY,
+# DEPLOY_KNOWN_HOSTS (pinned host key line); optional secret ALERT_WEBHOOK_URL (OD-3).
+# Humans only: the coding agent must not trigger or disable workflows.
 name: deploy
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: deploy-nonprod
+  cancel-in-progress: false
+
 jobs:
-  not-implemented:
+  build-and-push:
+    name: build and push ${{ matrix.image }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: api
+            dockerfile: deploy/Dockerfile.backend
+          - image: pipeline
+            dockerfile: deploy/Dockerfile.pipeline
+          - image: web
+            dockerfile: deploy/Dockerfile.frontend
     steps:
-      - run: |
-          echo "deploy.yml is a skeleton pending T27 / OD-2" >&2
-          exit 1
+      - uses: actions/checkout@v4
+      - name: Lower-case registry owner
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ghcr.io/${{ env.OWNER }}/posrecon-${{ matrix.image }}:${{ github.sha }}
+          build-args: |
+            ${{ matrix.image == 'web' && 'VITE_API_URL=/api/v1' || '' }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy-nonprod:
+    name: deploy to non-prod
+    needs: build-and-push
+    if: ${{ vars.NONPROD_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    environment: nonprod
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare SSH (pinned host key, no trust on first use)
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          {
+            echo "Host nonprod"
+            echo "  HostName ${DEPLOY_HOST}"
+            echo "  User ${DEPLOY_USER}"
+            echo "  IdentityFile ~/.ssh/id_deploy"
+            echo "  IdentitiesOnly yes"
+            echo "  StrictHostKeyChecking yes"
+          } > ~/.ssh/config
+
+      - name: Ship deploy files (no tests) to the VM
+        run: |
+          tar --exclude='deploy/tests' --exclude='__pycache__' -czf - deploy \
+            | ssh nonprod 'mkdir -p /opt/posrecon && tar -xzf - -C /opt/posrecon && chmod +x /opt/posrecon/deploy/*.sh'
+
+      - name: Let the VM pull private images (token via stdin, never argv)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          # shellcheck disable=SC2029  # client-side expansion of GHCR_USER is intended
+          printf '%s' "$GHCR_TOKEN" | ssh nonprod "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+
+      - name: Deploy (backup, migrate, up, health gate /readyz within 120 s, smoke, auto-rollback)
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          # shellcheck disable=SC2029  # client-side expansion of OWNER and SHA is intended
+          ssh nonprod "cd /opt/posrecon && GHCR_OWNER='$OWNER' bash deploy/deploy.sh '$SHA'"
+
+      - name: Final smoke through Caddy
+        run: ssh nonprod "cd /opt/posrecon && bash deploy/smoke.sh --wait 30"
+
+      - name: Alert on failure (deploy.sh already rolled back to last_good)
+        if: ${{ failure() }}
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          echo "::error::DEPLOY_FAILED sha=${SHA} (automatic rollback to last_good attempted by deploy.sh; see job log)"
+          if ssh nonprod "cd /opt/posrecon && bash deploy/smoke.sh --wait 0"; then
+            echo "::notice::previous release is healthy after rollback"
+          else
+            echo "::error::ROLLBACK_FAILED stack is unhealthy; follow docs/runbook.md section 9"
+          fi
+          if [ -n "${ALERT_WEBHOOK_URL}" ]; then
+            curl -fsS -X POST -H 'Content-Type: application/json' \
+              -d "{\"text\":\"posrecon non-prod DEPLOY_FAILED sha=${SHA}\"}" "${ALERT_WEBHOOK_URL}" || true
+          fi

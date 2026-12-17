@@ -1,0 +1,77 @@
+# Local stack (plan 17.1, ADR-005 SQLite). Run from the repo root:
+#   docker compose -f deploy/docker-compose.yml up --build
+# There is NO database service: the SQLite file lives on the named volume `posrecon_data`
+# (/data/posrecon.db, /data/incoming, /data/archive). Exactly one writer: the pipeline container.
+# All ports are bound to 127.0.0.1. Configuration comes from the git-ignored local env file through
+# env_file at run time; nothing is baked into images. The app modules for api (T18) and Dagster (T14)
+# land in later tasks: until then those services start but fail their healthcheck.
+name: posrecon
+
+x-app-env: &app-env
+  env_file:
+    - path: ../.env
+      required: false
+
+services:
+  # One-shot: create / upgrade the database to Alembic head (expand-only migrations).
+  migrate:
+    image: posrecon-pipeline:${TAG:-dev}
+    build: { context: .., dockerfile: deploy/Dockerfile.pipeline }
+    <<: *app-env
+    command: ["alembic", "-c", "/app/alembic.ini", "upgrade", "head"]
+    volumes: [ "posrecon_data:/data" ]
+    restart: "no"
+
+  pipeline:
+    image: posrecon-pipeline:${TAG:-dev}
+    <<: *app-env
+    command: ["sh", "-c", "exec dagster-daemon run -m \"$$DAGSTER_MODULE\""]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    volumes: [ "posrecon_data:/data" ]
+    healthcheck:
+      test: ["CMD", "sh", "-c", "dagster-daemon liveness-check"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  dagster-ui:
+    image: posrecon-pipeline:${TAG:-dev}
+    <<: *app-env
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    volumes: [ "posrecon_data:/data" ]
+    ports: [ "127.0.0.1:3000:3000" ]
+    restart: unless-stopped
+
+  api:
+    image: posrecon-api:${TAG:-dev}
+    build: { context: .., dockerfile: deploy/Dockerfile.backend }
+    <<: *app-env
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    volumes: [ "posrecon_data:/data" ]
+    ports: [ "127.0.0.1:8000:8000" ]
+    restart: unless-stopped
+
+  web:
+    image: posrecon-web:${TAG:-dev}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://127.0.0.1:8000/api/v1}
+    ports: [ "127.0.0.1:5173:8080" ]
+    restart: unless-stopped
+
+  # Optional: synthetic till-file generator writing into /data/incoming (docker compose --profile simulator up simulator).
+  simulator:
+    profiles: [ "simulator" ]
+    image: posrecon-pipeline:${TAG:-dev}
+    <<: *app-env
+    # The ground-truth output goes to container-private /tmp, never to the shared data volume.
+    command: ["posrecon-sim", "generate", "--profile", "${SIM_PROFILE:-demo}", "--seed", "${SIM_SEED:-42}", "--out", "/data/incoming", "--truth-dir", "/tmp/sim-gt"]
+    volumes: [ "posrecon_data:/data" ]
+    restart: "no"
+
+volumes:
+  posrecon_data:
