@@ -30,9 +30,9 @@ Owner roles: A Data & evaluation · B Ingestion & orchestration · C Reconciliat
 | T03 | Alembic revision 0001 = Appendix A schema; role grants; partition helper | B | T01 | Migrate up/down tested in CI | DONE 2026-12-17 (SQLite per ADR-005: migration 0001, db layer, 36 integration tests) |
 | T04 | CI skeleton: lint, types, unit, integration (PG service), security job | D | T01 | Required checks on main enforced | IMPLEMENTED 2026-12-17; unverified on GitHub; branch protection needs a human (OD-1) |
 | T05 | Generator: master data, till files with CRC, truth, demo/eval profiles, seed | A | T02 | Same seed → byte-identical output; sample file validates | DONE 2026-12-17 (generator, 16 tests, byte-identical seeds) |
-| T06 | Parser + validation H/L/P/Z, CRC, E01–E07, F01–F09 with property tests | B | T03, T05 | Unit + hypothesis tests green | TODO |
-| T07 | File registry, archive, replay detection, file_receipt | B | T06 | S02, S03 pass | TODO |
-| T08 | Staging + merge SQL NEW/SAME/CONFLICT, affected store-days | B | T07 | S04, S11, S12 core assertions pass | TODO |
+| T06 | Parser + validation H/L/P/Z, CRC, E01–E07, F01–F09 with property tests | B | T03, T05 | Unit + hypothesis tests green | DONE 2026-12-17 (37 unit + 4 Hypothesis tests; parser/validate/crc 99-100% covered) |
+| T07 | File registry, archive, replay detection, file_receipt | B | T06 | S02, S03 pass | DONE 2026-12-17 (S02/S03-style replay tests via `db_fingerprint`; formal scenario YAML is T09) |
+| T08 | Staging + merge SQL NEW/SAME/CONFLICT, affected store-days | B | T07 | S04, S11, S12 core assertions pass | DONE 2026-12-17 (core assertions in integration tests; generator end-to-end equals ground-truth totals; scenario YAML/runner is T09) |
 | T09 | Scenario runner (YAML format) + DB fingerprint; S01–S06, S17–S19 | A | T05, T08 | Runner in CI as required gate | TODO |
 | T10 | Rules R01–R08 → check_result | C | T08 | S05, S06, S14, S15, S16 pass | TODO |
 | T11 | State machine, quarantine cases, transitions, Clock | C | T10 | S07, S10 (pre-cutoff) pass; I4 holds | TODO |
@@ -43,9 +43,9 @@ Owner roles: A Data & evaluation · B Ingestion & orchestration · C Reconciliat
 | T16 | Backfill REPUBLISH/REINGEST, checkpoints, parallel | B | T12, T14 | S23, S24 pass; timing recorded | TODO |
 | T17 | Alerts + webhook + dedupe; volume anomaly W01 | C | T12 | Alerts appear once per condition in S09, S10 | TODO |
 | T18 | API auth/roles, read endpoints, commands, health, OpenAPI drift check | D | T12 | Contract tests green; 403 for viewer release | TODO |
-| T19 | Web: map view with offline basemap, legend, date picker | D | T18 | Map shows real states for demo data | TODO |
-| T20 | Web: store → till → file → lines drill-down; lineage view | D | T19 | Every number clickable to its source | TODO |
-| T21 | Web: quarantine queue + case page + release form; head-office dashboard | D | T19, T15 | Playwright smoke passes | TODO |
+| T19 | Web: map view with offline basemap, legend, date picker | D | T18 | Map shows real states for demo data | DONE against the mock layer only 2026-12-17 (map, legend, date/region filters, attention panel; vitest smoke tests pass); real-API integration pending T18 |
+| T20 | Web: store → till → file → lines drill-down; lineage view | D | T19 | Every number clickable to its source | DONE against the mock layer only 2026-12-17 (store, till, file rows, lineage pages; vitest smoke tests pass); real-API integration pending T18 |
+| T21 | Web: quarantine queue + case page + release form; head-office dashboard | D | T19, T15 | Playwright smoke passes | PARTIAL: Playwright not added; DONE against the mock layer only 2026-12-17 (quarantine queue, case page, explainer panel, release form, head-office, runs; vitest smoke tests pass); real-API integration pending T18 |
 | T22 | Explainer: evidence builder, client, grounding guard, fallback, cache, budget | C | T11, T18 | Explainer eval metrics produced; stub in CI | TODO |
 | T23 | Chaos mix + scorecard + naive baseline; chaos gate in CI | A | T16 | `make chaos SEED=42` green; baseline numbers recorded | TODO |
 | T24 | Evaluation report generator; blocked-merge PR demonstration | A | T23 | Report in docs; PR link and screenshots saved | TODO |

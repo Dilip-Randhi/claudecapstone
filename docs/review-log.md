@@ -36,5 +36,7 @@ The `review-pr` skill performs a second-pass review against the CLAUDE.md non-ne
 | (not yet a PR) | T03 | agent | pending human | correctness: `reason_codes`/`store_ids` CHECK used `json_type` on possibly invalid JSON (SQLite does not short-circuit AND) | fixed (CASE guard) | review before first run |
 | (not yet a PR) | T03 | agent | pending human | test gap: assumed migration statement count (>60); real count 56 | fixed (count derived from SQL file) | integration test |
 | (not yet a PR) | T03 | agent | pending human | correctness: leftover dead loop in `merge/stage.py` | fixed | post_edit_lint (ruff B007) |
+| (not yet a PR) | T06-T08 | agent | pending human | test defect: integration test left a pooled connection open, so the next `BEGIN IMMEDIATE` failed with `database is locked` (only in the full run) | fixed (context-managed connection) | full pytest run |
+| (not yet a PR) | T08 | agent | pending human | standards: `merge_file` passed `**kw` of mixed type to typed functions; unused `noqa` directives | fixed | mypy --strict, ruff RUF100 |
 
 Process note: the hooks and tests caught these in-session; none reached a merged PR. No PR has been merged yet.
