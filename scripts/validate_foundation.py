@@ -133,7 +133,7 @@ CLAUDE_PHRASES = [
     "Never edit an Alembic migration",
     "ships with tests",
     "local `.env`",
-    "Never push to `main`",
+    "Never force-push or merge a PR",
     "plan mode",
     "Architecture and boundaries",
     "Database and migration",
@@ -147,7 +147,7 @@ REQUIRED_DENY = [
     "Read(./truth/**)",
     "Bash(git push --force *)",
     "Bash(gh pr merge *)",
-    "Bash(git push origin main*)",
+    "Bash(git push origin master*)",
 ]
 MAKE_TARGETS = [
     "setup",
