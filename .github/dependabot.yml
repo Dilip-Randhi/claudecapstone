@@ -1,14 +1,17 @@
+# Dependabot version-update PRs are disabled (open-pull-requests-limit: 0) by project decision 2026-12-17:
+# the team wants a single `main` branch and no automatic PRs. Dependency review happens via the security
+# workflow (pip-audit, npm audit, trivy). Raise the limit to re-enable weekly updates (plan 16.1).
 version: 2
 updates:
   - package-ecosystem: pip
     directory: "/"
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
   - package-ecosystem: npm
     directory: "/frontend"
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: weekly }
-  - package-ecosystem: docker
-    directory: "/deploy"
-    schedule: { interval: weekly }
+    open-pull-requests-limit: 0
