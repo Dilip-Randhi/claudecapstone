@@ -29,6 +29,7 @@ from posrecon.ingest.parser import parse_file
 from posrecon.ingest.validate import MAX_FILE_BYTES, TillLookup
 from posrecon.merge.stage import merge_file
 from posrecon.ops import runs
+from posrecon.recon.evaluate import ReconConfig, reconcile_affected
 
 log = logging.getLogger(__name__)
 
@@ -252,8 +253,14 @@ def ingest_incoming(
     code_version: str,
     mode: str = "INCREMENTAL",
     params: Mapping[str, object] | None = None,
+    reconcile: bool = True,
+    recon_config: ReconConfig | None = None,
 ) -> BatchResult:
-    """Run one recorded ingest over every file in ``incoming_dir`` (one transaction per file)."""
+    """Run one recorded ingest over every file in ``incoming_dir`` (one transaction per file).
+
+    After the files are merged, every affected store-day is reconciled (rules, state machine, quarantine) once,
+    each in its own transaction (T10/T11). ``reconcile=False`` ingests only (backfill REINGEST, tests).
+    """
     files = discover_files(incoming_dir)
     run_id = runs.start_run(engine, clock, mode=mode, code_version=code_version, params=params)
     batch = BatchResult(run_id)
@@ -266,15 +273,21 @@ def ingest_incoming(
         runs.fail_run(engine, clock, run_id, f"{type(exc).__name__}: {exc}")
         raise
     rs = batch.results
-    runs.finish_run(
-        engine,
-        clock,
-        run_id,
-        {
-            "files_seen": len(rs),
-            "files_new": sum(not r.is_replay for r in rs),
-            "files_replayed": sum(r.is_replay for r in rs),
-            "files_rejected": sum(r.status == "REJECTED" and not r.is_replay for r in rs),
-        },
-    )
+    counters = {
+        "files_seen": len(rs),
+        "files_new": sum(not r.is_replay for r in rs),
+        "files_replayed": sum(r.is_replay for r in rs),
+        "files_rejected": sum(r.status == "REJECTED" and not r.is_replay for r in rs),
+    }
+    if reconcile:
+        try:
+            summary = reconcile_affected(
+                engine, clock, batch.affected, run_id=run_id, config=recon_config
+            )
+        except BaseException as exc:
+            runs.fail_run(engine, clock, run_id, f"{type(exc).__name__}: {exc}")
+            raise
+        counters["store_days_evaluated"] = summary.evaluated
+        counters["store_days_quarantined"] = summary.quarantined
+    runs.finish_run(engine, clock, run_id, counters)
     return batch

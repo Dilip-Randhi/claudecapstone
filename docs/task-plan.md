@@ -33,9 +33,9 @@ Owner roles: A Data & evaluation · B Ingestion & orchestration · C Reconciliat
 | T06 | Parser + validation H/L/P/Z, CRC, E01–E07, F01–F09 with property tests | B | T03, T05 | Unit + hypothesis tests green | DONE 2026-12-17 (37 unit + 4 Hypothesis tests; parser/validate/crc 99-100% covered) |
 | T07 | File registry, archive, replay detection, file_receipt | B | T06 | S02, S03 pass | DONE 2026-12-17 (S02/S03-style replay tests via `db_fingerprint`; formal scenario YAML is T09) |
 | T08 | Staging + merge SQL NEW/SAME/CONFLICT, affected store-days | B | T07 | S04, S11, S12 core assertions pass | DONE 2026-12-17 (core assertions in integration tests; generator end-to-end equals ground-truth totals; scenario YAML/runner is T09) |
-| T09 | Scenario runner (YAML format) + DB fingerprint; S01–S06, S17–S19 | A | T05, T08 | Runner in CI as required gate | TODO |
-| T10 | Rules R01–R08 → check_result | C | T08 | S05, S06, S14, S15, S16 pass | TODO |
-| T11 | State machine, quarantine cases, transitions, Clock | C | T10 | S07, S10 (pre-cutoff) pass; I4 holds | TODO |
+| T09 | Scenario runner (YAML format) + DB fingerprint; S01–S06, S17–S19 | A | T05, T08 | Runner in CI as required gate | PARTIAL 2026-12-17: runner (`eval/runner.py`, format in `docs/reference/scenario-format.md`) and all 25 fixtures done; the gate now fails if <25 valid files or any FAIL (`--strict` also fails PENDING). 4 PASS (S02, S03, S21, S22), 21 PENDING on T10-T17 (their core-level parts already pass), 0 FAIL. Full run ~32 s |
+| T10 | Rules R01–R08 → check_result | C | T08 | S05, S06, S14, S15, S16 pass | DONE 2026-12-17 (rules, evidence, check_result; S05/S06/S14/S15/S16 logic asserted in integration tests; YAML scenarios still PENDING until the runner asserts recon, T09; W01-W03 not here, see OD-8) |
+| T11 | State machine, quarantine cases, transitions, Clock | C | T10 | S07, S10 (pre-cutoff) pass; I4 holds | DONE 2026-12-17 (state machine, transitions, quarantine open/update/auto-resolve, wired after merge; S07/S10-pre-cutoff/I4 asserted in integration tests; ADR-013 PROPOSED; no publication, finalise job, overdue or alerts: T12/T13/T17) |
 | T12 | Publication: versions, figures_hash, lineage, restatement | C | T11 | S01, S08, S13, S20, S21, S22 pass; I1–I3, I5 hold | TODO |
 | T13 | Finalise job + overdue + till closure | C | T12 | S09, S10 pass | TODO |
 | T14 | Dagster: sensor, ingest job, finalise schedule, command sensor, invariant checks | B | T12 | Files dropped live publish within 60 s | TODO |
@@ -108,8 +108,8 @@ P1 Data, evaluation & explainer (A + T22, T17). P2 Pipeline core (B + C without 
 
 ## 5. Foundation notes
 
-- `eval/runner.py` and `eval/chaos.py` are **stubs** until T09 and T23 respectively. Their CI gates (scenario gate, chaos gate) are **vacuous** until then and must not be treated as evidence of correctness.
-- T09 and T23 must make the runner/chaos gate **fail** when fewer than S01–S25 scenarios exist (or when thresholds cannot be computed), so the gate cannot pass vacuously.
+- `eval/chaos.py` is a **stub** until T23, so the chaos gate is **vacuous** until then. The scenario gate is real since T09 but 21 of 25 scenarios are PENDING (T10-T17): a green run is not yet evidence of reconciliation correctness; use `--strict` to see the gap.
+- T23 must make the chaos gate **fail** (T09 did so for the scenario runner) when fewer than S01–S25 scenarios exist (or when thresholds cannot be computed), so the gate cannot pass vacuously.
 - Open decisions OD-1 … OD-7 are tracked in [open-decisions.md](open-decisions.md).
 
 ## 3. SQLite change to dependencies and acceptance (approved 2026-12-17)

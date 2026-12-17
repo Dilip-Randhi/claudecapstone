@@ -19,6 +19,13 @@ Source: Final plan v1.0 §21.3 (OD-1 … OD-5) plus items raised during foundati
 | OD-6 | `.env` / `.env.example` handling for the agent. | (a) keep literal denial; (b) allow exactly those two files | **RESOLVED 2026-12-17 by the human: option (b).** Agent may edit local `.env`/`.env.example`; printing them and all other env variants stay blocked (hooks + settings). | – | human | RESOLVED |
 | OD-7 | semgrep. §16.1 mentions "bandit + semgrep rules", but the scanner lists in §7.3 and §16.5 do not include semgrep. | (a) bandit only; (b) add semgrep to CI | Bandit only for the PoC unless the team wants semgrep | T04, T26 | TBD | OPEN |
 
+## Raised during T10/T11
+
+| ID | Decision | Options | Recommendation | Blocking tasks | Owner | Status |
+|---|---|---|---|---|---|---|
+| OD-8 | Warning W01 (volume anomaly) is under-specified: median of the same weekday over the previous 4 weeks, but not the source figure (published net vs trailer sums), the minimum history (fewer than 4 weeks), nor how zero or closed days count. W02/W03 need T13/T12. No scenario in S01-S25 covers W01. | (a) median over available weeks, min 2; (b) require all 4 prior weeks | Decide before T17; add a scenario | T17 | TBD | OPEN |
+| OD-9 | ADR-013 (rules without trailer, received tills, AWAITING to FINAL via PROVISIONAL, no downgrade of a clean FINAL day) | approve / amend | Approve | T11, T12 | TBD | PROPOSED |
+
 ## Status notes (2026-12-17, T26/T27 infrastructure)
 
 - **OD-2 still OPEN.** Written without guessing it: Dockerfiles, compose files, Caddyfile, backup/restore/rollback/deploy/smoke scripts and a `deploy.yml` whose deploy job is skipped unless `vars.NONPROD_ENABLED == 'true'`. Secrets use the plan 16.2 fallback (Docker secret files); the secrets-manager wiring and the off-host backup location wait for OD-2. T27 is BLOCKED (IaC ready), T26 is PARTIAL. Human steps: [deployment.md](deployment.md) section 6.

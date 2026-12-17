@@ -506,6 +506,7 @@ See [security.md](security.md).
 | 010 | Claude explainer is read-only, evidence-only, grounded, cached, with a deterministic fallback | [010-claude-explainer-boundaries](adr/010-claude-explainer-boundaries.md) |
 | 011 | Restate exactly the affected store-days from each file's business dates; no fixed lookback window | [011-restate-affected-store-days](adr/011-restate-affected-store-days.md) |
 | 012 | Map-first UI with a bundled offline basemap | [012-map-first-ui](adr/012-map-first-ui.md) |
+| 013 | Reconciliation evaluation semantics: rules without a trailer, received tills, idempotent evaluation (PROPOSED) | [013-reconciliation-evaluation-semantics](adr/013-reconciliation-evaluation-semantics.md) |
 
 ## 8.6 SQLite implementation notes (approved change)
 

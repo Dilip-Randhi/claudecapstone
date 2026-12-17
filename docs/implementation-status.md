@@ -19,8 +19,9 @@ Legend: DONE = implemented and verified by executed tests; PARTIAL; MISSING; CHA
 | T05 generator | DONE | deterministic (identical output verified), 16 tests; eval-profile run not timed here |
 | T06 parser + validation | DONE | `ingest/{crc,model,parser,validate}.py`; F01-F09, E01-E07; 37 unit + 4 Hypothesis tests |
 | T07 file registry | DONE | `ingest/registry.py`, `ops/runs.py`, `ops/fingerprint.py`; sha256 archive, replay receipts, one transaction per file |
-| T08 staging + merge (lines, payments, trailers) | DONE | `merge/{stage,conflicts}.py`, `merge.sql`; wired into `ingest_file`; no reconciliation yet (T10-T12); S02/S03/S04/S11/S12 asserted as integration tests, not yet as scenario YAML (T09) |
-| T09 scenario runner, T10-T13 rules/state/publish/finalise | MISSING | `eval/runner.py` and `eval/chaos.py` are stubs: scenario and chaos gates are VACUOUS |
+| T08 staging + merge (lines, payments, trailers) | DONE | `merge/{stage,conflicts}.py`, `merge.sql`; wired into `ingest_file`; no reconciliation yet (T10-T12); S02/S03/S04/S11/S12 asserted as integration tests and as scenario YAML (T09) |
+| T09 scenario runner + 25 fixtures | PARTIAL | `eval/{runner,scenario,filebuild}.py`, `eval/scenarios/S01-S25`, format in `docs/reference/scenario-format.md`, 15 unit tests. Real ingest/merge driven per scenario on a fresh SQLite file. Last run: `scenarios: 4 pass, 21 pending, 0 fail` (PASS: S02, S03, S21, S22). PENDING scenarios already prove their core-level parts (loaded rows = ground truth, conflicts, rejects F03-F07, E01) and list the blocking tasks T10-T17 for the rest. Gate fails on <25 valid files or any FAIL; `--strict` fails on PENDING |
+| T10-T13 rules/state/publish/finalise | MISSING | `eval/chaos.py` is a stub: the chaos gate is VACUOUS. The scenario gate is real but 21/25 scenarios are PENDING on these tasks |
 | T14 Dagster, T15 release, T16 backfill, T17 alerts, T18 API, T22 explainer | MISSING | backend/api and orchestration are empty packages |
 | T19-T21 web UI (map, store/till/lineage, quarantine/case/release, head office, runs, login) | DONE against the mock layer only | `frontend/`: 32 vitest tests, lint, typecheck, build and npm audit pass with `VITE_USE_MOCKS=true`. Integration with the real API is PENDING T18: the contract is `docs/api-contract.md`. No Playwright smoke yet; no browser run of the map was done (Leaflet is stubbed in tests) |
 | T23-T30 | MISSING | |
@@ -46,6 +47,6 @@ Legend: DONE = implemented and verified by executed tests; PARTIAL; MISSING; CHA
 | actionlint (rhysd/actionlint) on `deploy.yml` | PASS | |
 | `deploy/tests/test_scripts.py` | 28 passed | dry-run, tag validation, rollback/deploy logic with a fake docker and a local health server, real SQLite backup/retention/restore. Not in `pyproject` `testpaths` yet |
 | Backup / restore on a real VM, off-host copy | NOT DONE | scratch SQLite files only |
-| S01 smoke hook | MISSING | `SMOKE_SCENARIO_CMD` hook ready; scenario runner is a stub (T09) |
+| S01 smoke hook | PARTIAL | `SMOKE_SCENARIO_CMD` can use `python -m eval.runner --only S01`; S01 is PENDING until T10-T12 (the core-level checks pass) |
 | Finding | `python:3.12-slim-bookworm` (SQLite 3.40.1) cannot run migration 0001 (`unsafe use of json_valid()`); images use trixie (3.46.1); ADR-005 minimum version (3.35) needs correcting |
 | T28 runbook | PARTIAL | runbook section 9 and `docs/deployment.md` updated; README and one-page summary not part of this change |
