@@ -1,0 +1,4 @@
+# SKELETON (T27). Non-prod overlay: images tagged by git SHA from GHCR, Caddy as the only exposed service,
+# Postgres on the internal network only, containers non-root with read-only root FS, secrets from the secrets manager.
+# Depends on OPEN decision OD-2 (cloud / secrets manager). The coding agent must not use this file (guard_bash).
+services: {}

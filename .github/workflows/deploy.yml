@@ -1,0 +1,19 @@
+# SKELETON (T27). Deploy to NON-PROD on merge to main: build images (tag = git SHA) -> GHCR -> SSH -> alembic upgrade head
+# (expand-only) -> docker compose up -> health gate (/readyz within 120 s + smoke S01) -> automatic rollback to last_good.
+# Depends on OPEN decision OD-2 (cloud, secrets manager). Disabled until then: manual trigger only, and it fails by design.
+# Humans only: the coding agent must not edit, trigger or disable workflows.
+name: deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  not-implemented:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "deploy.yml is a skeleton pending T27 / OD-2" >&2
+          exit 1

@@ -1,0 +1,86 @@
+# Required checks for every PR (plan section 17). Branch protection (T04) must mark ALL jobs required.
+# Editing this file needs a human-reviewed PR from a named owner (plan 16.6; see CODEOWNERS).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_FROZEN: "1"
+
+jobs:
+  lint-types:
+    name: lint + types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: uv sync --all-extras --group dev
+      - run: npm ci
+        working-directory: frontend
+      - run: make lint typecheck
+      - name: foundation validation (structure, docs, ADRs, settings, hooks)
+        run: make validate
+
+  unit:
+    name: unit + property tests, coverage (>= 85% core)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --all-extras --group dev
+      - run: make test
+
+  integration:
+    name: "integration (SQLite: migrations, transactions, concurrency, roles)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --all-extras --group dev
+      - run: make test-int
+
+  scenarios:
+    name: scenario gate (S01-S25 must all pass)
+    runs-on: ubuntu-latest
+    needs: [integration]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --all-extras --group dev
+      # FOUNDATION: runner is a stub until T09 and this gate is vacuous until then (docs/task-plan.md).
+      - run: make scenarios
+
+  chaos:
+    name: chaos gate (seed 42, thresholds)
+    runs-on: ubuntu-latest
+    needs: [scenarios]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --all-extras --group dev
+      # FOUNDATION: stub until T23; vacuous until then.
+      - run: make chaos SEED=42
+
+  frontend:
+    name: frontend build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend

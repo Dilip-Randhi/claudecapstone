@@ -1,0 +1,6 @@
+# PLACEHOLDER: named owners depend on OD-1 (team names per role, docs/open-decisions.md).
+# Until then NO owner is assigned, so branch protection cannot yet require code-owner review.
+# Fill with real GitHub handles, e.g.  /.github/workflows/  @<role-D-owner>
+#   /.github/workflows/   @TBD-role-D
+#   /.claude/             @TBD-role-D
+#   /db/migrations/       @TBD-role-B

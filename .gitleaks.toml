@@ -1,0 +1,7 @@
+title = "posrecon gitleaks"
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Template placeholders and reference docs only; real secrets must never be committed."
+paths = ['''^\.env\.example$''', '''^docs/reference/''']

@@ -1,0 +1,22 @@
+# PROVISIONAL template: the authoritative schema is defined in T09 (scenario runner).
+id: Sxx
+title: <one-line behaviour under test>
+covers: [FRnn-ACn, Rnn]          # requirements / rules / alerts proven by this scenario
+seed: 42
+fixture:
+  profile: demo                   # demo | eval
+  stores: [S012]
+  business_date: 2026-12-01
+  generate: clean_day             # or a fault from plan 15.1, e.g. TRUNCATED_MIDROW
+steps:
+  - at: "2026-12-01T23:40:00+05:30"   # simulated clock, never wall-clock
+    drop: [POS_S012_T01_20261201_01.psv]
+expect:
+  store_day:
+    status: PROVISIONAL               # AWAITING | PROVISIONAL | FINAL | QUARANTINED
+    version: 1
+    net_sales_paise: matches_truth    # integer paise; zero tolerance
+  quarantine: null                    # or {reason_codes: [R01], open_cases: 1}
+  restatements: []
+  alerts: []
+  db_fingerprint: changed             # changed | unchanged (replay scenarios)

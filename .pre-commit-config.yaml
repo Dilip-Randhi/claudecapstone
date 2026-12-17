@@ -1,0 +1,37 @@
+# Local hooks only (no third-party revs to pin). Install with `make setup` (pre-commit install).
+# The agent must never bypass these (--no-verify / SKIP= are blocked by .claude/hooks/guard_bash.py).
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (staged secrets scan)
+        entry: gitleaks protect --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check
+        language: system
+        types: [python]
+      - id: boundaries
+        name: src never imports generator/web frameworks or reads truth/
+        entry: uv run python scripts/check_boundaries.py
+        language: system
+        pass_filenames: false
+        files: ^backend/
+      - id: migrations-expand-only
+        name: migrations are expand-only
+        entry: uv run python scripts/check_migration_expand_only.py
+        language: system
+        files: ^db/migrations/versions/.*\.py$
+      - id: eslint
+        name: eslint (frontend)
+        entry: bash -c 'cd frontend && npx eslint --max-warnings 0 "$@"' --
+        language: system
+        files: ^frontend/.*\.(ts|tsx)$
+        pass_filenames: true

@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "defaultMode": "plan",
+    "disableBypassPermissionsMode": "disable",
+    "allow": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Edit",
+      "Write",
+      "Bash(make *)",
+      "Bash(uv *)",
+      "Bash(ruff *)",
+      "Bash(mypy *)",
+      "Bash(pytest *)",
+      "Bash(alembic *)",
+      "Bash(python scripts/*)",
+      "Bash(npm run *)",
+      "Bash(npm ci)",
+      "Bash(npm --prefix web *)",
+      "Bash(docker compose -f deploy/docker-compose.yml *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch *)",
+      "Bash(git switch -c *)",
+      "Bash(git checkout -b *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh pr list *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(git rebase *)",
+      "Bash(npm install *)",
+      "Bash(npm uninstall *)",
+      "Bash(uv add *)",
+      "Bash(uv remove *)",
+      "Bash(make restore *)",
+      "Edit(./.claude/settings.json)",
+      "Edit(./.claude/hooks/**)",
+      "Write(./.claude/settings.json)",
+      "Write(./.claude/hooks/**)",
+      "Edit(./.github/workflows/**)",
+      "Write(./.github/workflows/**)",
+      "Edit(./.github/CODEOWNERS)",
+      "Write(./.github/CODEOWNERS)",
+      "Edit(./.pre-commit-config.yaml)",
+      "Edit(./.gitleaks.toml)"
+    ],
+    "deny": [
+      "Read(./secrets/**)",
+      "Read(**/secrets/**)",
+      "Edit(./secrets/**)",
+      "Write(./secrets/**)",
+      "Read(./truth/**)",
+      "Read(**/truth/**)",
+      "Edit(./truth/**)",
+      "Write(./truth/**)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --force-with-lease *)",
+      "Bash(git push origin main*)",
+      "Bash(git push origin master*)",
+      "Bash(git push origin HEAD:main*)",
+      "Bash(git push --no-verify *)",
+      "Bash(git commit --no-verify *)",
+      "Bash(git commit * --no-verify*)",
+      "Bash(gh pr merge *)",
+      "Bash(gh workflow *)",
+      "Bash(gh api *merge*)",
+      "Bash(make deploy*)",
+      "Bash(make rollback*)",
+      "Bash(docker compose -f deploy/compose.nonprod.yml *)",
+      "Bash(docker compose * compose.nonprod.yml *)",
+      "Bash(terraform *)",
+      "Bash(tofu *)",
+      "Bash(pulumi *)",
+      "Bash(az *)",
+      "Bash(aws *)",
+      "Bash(gcloud *)",
+      "Bash(kubectl *)",
+      "Bash(helm *)",
+      "Bash(ssh *)",
+      "Bash(scp *)",
+      "Bash(sftp *)",
+      "Bash(ansible *)",
+      "Bash(ansible-playbook *)",
+      "Bash(* secrets/*)",
+      "Bash(* truth/*)",
+      "Read(**/.env.production*)",
+      "Edit(**/.env.production*)",
+      "Write(**/.env.production*)",
+      "Read(**/.env.prod*)",
+      "Edit(**/.env.prod*)",
+      "Write(**/.env.prod*)",
+      "Read(**/.env.staging*)",
+      "Edit(**/.env.staging*)",
+      "Write(**/.env.staging*)",
+      "Read(**/.env.nonprod*)",
+      "Edit(**/.env.nonprod*)",
+      "Write(**/.env.nonprod*)",
+      "Read(**/.env.local*)",
+      "Edit(**/.env.local*)",
+      "Write(**/.env.local*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_secrets.sh\"",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_py.sh\" guard_migrations.py closed",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_bash.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/post_edit_lint.sh\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_tests.sh\"",
+            "timeout": 170
+          }
+        ]
+      }
+    ]
+  }
+}

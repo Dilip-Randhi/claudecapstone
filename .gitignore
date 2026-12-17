@@ -1,0 +1,63 @@
+# Secrets and environment (never commit)
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.pfx
+id_rsa*
+
+# Synthetic ground truth: the evaluator reads it, the pipeline never does
+truth/
+
+# Runtime data and generator output
+data/
+generator/output/
+!generator/output/.gitkeep
+*.psv
+!backend/tests/**/fixtures/*.psv
+!generator/tests/**/fixtures/*.psv
+!eval/scenarios/**/*.psv
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+
+# Dagster / tooling
+.dagster/
+dagster_home/
+.pre-commit-cache/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code local-only files (settings.json and hooks ARE committed)
+.claude/settings.local.json
+.claude/*.local.*
+
+# Dumps and scan output kept as CI artefacts, not in git
+*.dump
+scan-output/
