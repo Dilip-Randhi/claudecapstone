@@ -82,8 +82,12 @@ test-int: ## Integration tests on real SQLite files (migrations, transactions, c
 scenarios: ## Scenario gate S01-S25 (runner is a stub until T09, so the gate is vacuous)
 	$(PY) python -m eval.runner
 
-chaos: ## Chaos mix + scorecard, e.g. make chaos SEED=42 (stub until T23, so the gate is vacuous)
-	$(PY) python -m eval.chaos --seed $(SEED)
+FAULTS  ?= 40
+PROFILE ?= demo
+DAYS    ?= 30
+
+chaos: ## Chaos mix + scorecard; accepted baseline = demo profile, 40 faults (override: make chaos FAULTS=200 PROFILE=eval)
+	$(PY) python -m eval.chaos --seed $(SEED) --faults $(FAULTS) --profile $(PROFILE) --days $(DAYS)
 
 eval-report: ## Generate docs/evaluation-report.md from real results (pending T24)
 	$(PY) python -m eval.report
