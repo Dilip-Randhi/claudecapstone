@@ -1,6 +1,6 @@
-# One-Page Summary — DRAFT
+# One-Page Summary
 
-> **DRAFT.** Status: foundation phase; results pending. No measured results are included. Source: Final plan v1.0 §1, §3.2, §7.3.
+> Targets from Final plan v1.0 §1, §3.2, §7.3. Measured results below are real run output; see the caveats.
 
 ## POS Feed Reconciliation Pipeline (C5i Capstone Brief 18)
 
@@ -26,4 +26,17 @@
 
 **Stack.** Python 3.12, SQLite (WAL), Alembic, SQLAlchemy, Dagster, FastAPI + Pydantic v2, React + TypeScript + Vite, Docker Compose, GitHub Actions, Caddy; pytest, hypothesis, ruff, mypy (strict on core), bandit, pip-audit, gitleaks, trivy.
 
-**Status.** Foundation phase; results pending. See [task-plan.md](task-plan.md) and [open-decisions.md](open-decisions.md).
+**Measured results** (2026-12-18; source: [evaluation-report.md](evaluation-report.md), `eval/results/`). Chaos is the DEMO profile (12 stores, 30 days, seed 42, 40 faults); the 40-fault demo run is the accepted capstone baseline; the 200-fault / 30-day eval-profile run is deferred to non-prod CI (fixed ingest and replay cost).
+| Metric | Target | Measured |
+|---|---|---|
+| Faults handled / quarantine recall / false quarantine | all / 100% / 0% | 40/40 / 100.0% / 0.0% |
+| Wrong published store-days (pipeline vs naive loader) | 0 | 0 vs 27 |
+| Duplicates after replay / restatement correctness | 0 / 100% | 0.0% / 100.0% |
+| Backfill 30 days (demo profile): republish / re-ingest | ≤ 2 min / ≤ 10 min | 12.11 s / 107.58 s |
+| Freshness, one simulated night (eval profile, batch upper bound) | p95 ≤ 10 min | 56.6 s for 154 files |
+| API p95, map + store-day, 20 users, 30 s | ≤ 300 ms | 198.5 ms (5810 requests, 0 errors); an earlier identical run on the same code gave 375 ms, so expect large run-to-run variance |
+| UI smoke (`cd frontend && npm run e2e`, real API) | 0 console errors | passes |
+**Scope notes.** Freshness is a single-batch upper bound, not a per-store-day p95. Backfill and chaos were measured on 12 stores (demo profile); the plan targets 40 stores, so those figures are not yet comparable to the target. Load was one simulated night on a small database; API p95 varies about 2x between local runs (375 ms vs 198.5 ms on identical code).
+Not yet demonstrated: the blocked-merge PR, override publish (refused until v2 per ADR-014), S25 v+1 assertion (pending), deploy/rollback (T27).
+
+**Status.** Pipeline, API, explainer and report generator built; see [task-plan.md](task-plan.md) and [open-decisions.md](open-decisions.md).

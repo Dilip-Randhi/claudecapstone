@@ -26,6 +26,7 @@ from posrecon.config import Settings
 from posrecon.db.engine import transaction
 from posrecon.db.queries import EXPECTED_TILLS_SQL
 from posrecon.db.timeutil import to_db_ts
+from posrecon.ops import alerts
 from posrecon.publish.publish import PublicationResult, publish_store_day
 from posrecon.recon.codes import (
     SYSTEM_ACTOR,
@@ -295,7 +296,8 @@ def evaluate_in_transaction(
         overdue=overdue,
         wrote=outcome.wrote or publication.published,
     )
-    if after_decision is not None:  # T17 alerts / later steps; same transaction
+    alerts.on_decision(conn, clock, outcome, alerts.default_sink())  # T17, same transaction
+    if after_decision is not None:  # later steps (release T15); same transaction
         after_decision(conn, outcome)
     return outcome
 

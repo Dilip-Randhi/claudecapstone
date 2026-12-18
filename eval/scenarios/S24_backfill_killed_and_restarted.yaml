@@ -19,12 +19,22 @@ steps:
       core_matches_truth: [d1_t01, d2_t01]
   - id: start
     action: {kind: backfill, mode: REPUBLISH, days: 30, kill_after_checkpoints: 10}
+    expect:
+      sql:
+        - why: the killed run left exactly the first 10 dates DONE
+          query: "SELECT status, count(*), min(business_date), max(business_date) FROM ops_backfill_checkpoint GROUP BY status ORDER BY status"
+          rows: [[DONE, 10, "2026-11-03", "2026-11-12"], [PENDING, 20, "2026-11-13", "2026-12-02"]]
   - id: resume
     action: {kind: backfill_resume}
+    expect:
+      counts: {publish_store_day_sales: 2, publish_restatement: 0}
 expect:
   core_matches_truth: [d1_t01, d2_t01]
-pending:
-  - requires: [T16]
-    assertion: "the restart resumes at the first non-DONE date"
-  - requires: [T16]
-    assertion: "final state equals an uninterrupted backfill run"
+  invariants: holds
+  sql:
+    - why: the restart resumed at the first non-DONE date (11-13), finished all 30, and ran as a second run
+      query: "SELECT count(*), min(business_date), max(business_date) FROM ops_backfill_checkpoint GROUP BY run_id ORDER BY 2"
+      rows: [[10, "2026-11-03", "2026-11-12"], [20, "2026-11-13", "2026-12-02"]]
+    - why: the final state equals an uninterrupted backfill (same two version-1 figures, no restatement, backfill DONE)
+      query: "SELECT (SELECT status FROM ops_backfill), (SELECT count(*) FROM ops_backfill_checkpoint WHERE status = 'DONE'), (SELECT count(*) FROM publish_store_day_sales), (SELECT count(*) FROM publish_restatement)"
+      rows: [[DONE, 30, 2, 0]]

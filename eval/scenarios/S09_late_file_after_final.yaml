@@ -57,6 +57,6 @@ expect:
     - why: the day was never downgraded (PROVISIONAL, FINAL only)
       query: "SELECT to_status FROM recon_state_transition ORDER BY transition_id"
       rows: [[PROVISIONAL], [FINAL]]
-pending:
-  - requires: [T17]
-    assertion: "RESTATED_FINAL alert raised exactly once"
+    - why: RESTATED_FINAL (W03, HIGH) was raised exactly once, for the FINAL v2 -> v3 restatement
+      query: "SELECT code, severity, dedupe_key FROM ops_alert WHERE code = 'RESTATED_FINAL'"
+      rows: [[RESTATED_FINAL, HIGH, "RESTATED_FINAL:S012:2026-12-01:3"]]

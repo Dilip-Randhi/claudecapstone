@@ -28,7 +28,7 @@ from posrecon.ingest.model import Eligibility, FileStatus, ParseResult
 from posrecon.ingest.parser import parse_file
 from posrecon.ingest.validate import MAX_FILE_BYTES, TillLookup
 from posrecon.merge.stage import merge_file
-from posrecon.ops import runs
+from posrecon.ops import alerts, runs
 from posrecon.recon.evaluate import ReconConfig, reconcile_affected
 
 log = logging.getLogger(__name__)
@@ -229,6 +229,15 @@ def ingest_file(
                 size_bytes=size,
             )
             _record_parse(conn, file_id, res, stamp, run_id)
+            if (
+                res.status is FileStatus.REJECTED
+            ):  # T17: one alert per rejected file (dedupe: sha256)
+                alerts.raise_alert(
+                    conn,
+                    clock,
+                    alerts.file_rejected(file_id, sha, name, res.reject_code),
+                    alerts.default_sink(),
+                )
             affected = (
                 set()
                 if res.status is FileStatus.REJECTED
@@ -290,4 +299,5 @@ def ingest_incoming(
         counters["store_days_evaluated"] = summary.evaluated
         counters["store_days_quarantined"] = summary.quarantined
     runs.finish_run(engine, clock, run_id, counters)
+    alerts.flush_default()  # webhook only after everything committed
     return batch

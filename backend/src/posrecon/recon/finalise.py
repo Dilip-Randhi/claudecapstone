@@ -24,7 +24,7 @@ from sqlalchemy import Connection, Engine, text
 
 from posrecon.clock import Clock
 from posrecon.db.engine import transaction
-from posrecon.ops import runs
+from posrecon.ops import alerts, runs
 from posrecon.recon.codes import StoreDayStatus
 from posrecon.recon.evaluate import (
     AfterDecision,
@@ -134,6 +134,7 @@ def run_finalise(
             ),
         },
     )
+    alerts.flush_default()  # webhook only after the commits
     return summary
 
 

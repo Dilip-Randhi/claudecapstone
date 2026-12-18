@@ -18,10 +18,11 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import Connection, Engine, create_engine, event
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import NullPool, QueuePool
 
 from posrecon.db.roles import DbRole, make_authorizer
 
@@ -57,7 +58,12 @@ def _configure(conn: sqlite3.Connection, role: DbRole, busy_timeout_ms: int) -> 
 
 
 def create_db_engine(
-    database_path: Path | str, role: DbRole, *, busy_timeout_ms: int = 5000, echo: bool = False
+    database_path: Path | str,
+    role: DbRole,
+    *,
+    busy_timeout_ms: int = 5000,
+    echo: bool = False,
+    pooled: bool = False,
 ) -> Engine:
     """Create an engine for ``role``. ADMIN creates the file if missing; other roles need it to exist."""
     _require_sqlite()
@@ -78,7 +84,13 @@ def create_db_engine(
         _configure(conn, role, busy_timeout_ms)
         return conn
 
-    engine = create_engine("sqlite://", creator=creator, poolclass=NullPool, echo=echo)
+    # pooled (read-heavy API only): a connect plus its PRAGMAs and authorizer cost ~5 ms, so reuse connections
+    pool: dict[str, Any] = (
+        {"poolclass": QueuePool, "pool_size": 8, "max_overflow": 24}
+        if pooled
+        else {"poolclass": NullPool}
+    )
+    engine = create_engine("sqlite://", creator=creator, echo=echo, **pool)
     begin_sql = "BEGIN" if role is DbRole.READONLY else "BEGIN IMMEDIATE"
 
     @event.listens_for(engine, "begin")

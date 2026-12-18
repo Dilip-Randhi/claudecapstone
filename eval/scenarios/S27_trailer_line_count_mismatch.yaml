@@ -1,0 +1,30 @@
+# S27: Trailer line_count != lines
+# Extra scenario (not in plan 15.2; CLAUDE.md non-negotiable 4: every rule code needs a scenario). Rule R04 in isolation.
+# Format: docs/reference/scenario-format.md.
+id: S27
+title: "Trailer line_count != lines"
+plan_ref: "extra: rule R04"
+seed: 42
+clock: {start: "2026-12-02T00:05:00+05:30"}
+master:
+  - {id: S012, opened_on: "2026-01-01", tills: [T01, T02, T03]}
+files:
+  d1_t01: {gen: {store: S012, till: T01, date: "2026-12-01"}}
+  tampered: {gen: {store: S012, till: T01, date: "2026-12-01"}, transforms: [{op: amend, record: Z, add: {"3": 1}}]}
+steps:
+  - id: deliver
+    drop: [tampered]
+    expect:
+      results:
+        - {file: tampered, status: PARSED, is_replay: false, affected_count: 1}
+expect:
+  sql:
+    - why: "only R04 fails: the trailer declares one more line than core holds"
+      query: "SELECT group_concat(rule_code) FROM (SELECT DISTINCT rule_code FROM recon_check_result WHERE passed = 0 ORDER BY rule_code)"
+      rows: [["R04"]]
+    - why: the store-day is QUARANTINED with one OPEN case listing exactly this reason
+      query: "SELECT s.status, s.under_review, (SELECT count(*) FROM recon_quarantine_case WHERE status = 'OPEN'), (SELECT reason_codes FROM recon_quarantine_case WHERE status = 'OPEN') FROM recon_store_day_state s"
+      rows: [[QUARANTINED, 0, 1, '["R04"]']]
+    - why: nothing is published for a quarantined first evaluation
+      query: "SELECT count(*) FROM publish_store_day_sales"
+      rows: [[0]]

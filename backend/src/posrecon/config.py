@@ -36,6 +36,9 @@ class Settings(BaseSettings):
 
     jwt_signing_key: SecretStr = SecretStr("")
     jwt_access_token_minutes: int = Field(default=15, ge=1)
+    # Seeded users (no user table exists, no migration is allowed yet): JSON list of
+    # {"username", "password_hash" (bcrypt), "role": viewer|approver|admin}. Hashes only, never plain passwords.
+    api_users: SecretStr = SecretStr("[]")
 
     anthropic_api_key: SecretStr = SecretStr("")
     explainer_model_quick: str = "claude-haiku-5-5"

@@ -84,7 +84,7 @@ export function MapPage() {
           <div className="map-box" role="region" aria-label="Map of stores coloured by state">
             <MapContainer center={[22, 79]} zoom={4} style={{ height: "100%", width: "100%" }} scrollWheelZoom>
               {online ? <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" opacity={0.5} /> : null}
-              <GeoJSON data={INDIA} style={{ color: "#475569", weight: 1.5, fillColor: "#e2e8f0", fillOpacity: 0.6 }} />
+              <GeoJSON data={INDIA} attribution="India outline: Survey of India state map via DataMeet (MIT), simplified" style={{ color: "#475569", weight: 1.5, fillColor: "#e2e8f0", fillOpacity: 0.6 }} />
               {stores.map((s) => (
                 <CircleMarker
                   key={s.store_id}

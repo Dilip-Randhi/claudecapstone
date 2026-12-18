@@ -21,8 +21,15 @@ steps:
     action: {kind: backfill, mode: REPUBLISH, days: 30}
 expect:
   core_matches_truth: [d1_t01, d2_t01]
-pending:
-  - requires: [T12, T16]
-    assertion: "zero new published versions after the backfill"
-  - requires: [T16]
-    assertion: "every backfill checkpoint is DONE and the elapsed time is recorded"
+  invariants: holds
+  counts: {publish_store_day_sales: 2, publish_restatement: 0}
+  sql:
+    - why: zero new published versions after the backfill (both store-days are still on version 1)
+      query: "SELECT business_date, current_version FROM recon_store_day_state ORDER BY business_date"
+      rows: [["2026-12-01", 1], ["2026-12-02", 1]]
+    - why: every one of the 30 backfill checkpoints is DONE
+      query: "SELECT status, count(*) FROM ops_backfill_checkpoint GROUP BY status"
+      rows: [[DONE, 30]]
+    - why: the backfill run is recorded as BACKFILL, finished, with its start and end (elapsed time)
+      query: "SELECT mode, status, finished_at >= started_at, store_days_evaluated FROM ops_pipeline_run WHERE mode = 'BACKFILL'"
+      rows: [[BACKFILL, SUCCEEDED, 1, 2]]

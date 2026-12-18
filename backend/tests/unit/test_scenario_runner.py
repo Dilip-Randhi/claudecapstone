@@ -18,7 +18,13 @@ from eval.runner import (
     main,
     run_all,
 )
-from eval.scenario import SCENARIO_IDS, ScenarioError, load_scenarios, parse_scenario
+from eval.scenario import (
+    EXTRA_SCENARIO_IDS,
+    SCENARIO_IDS,
+    ScenarioError,
+    load_scenarios,
+    parse_scenario,
+)
 
 
 @pytest.fixture
@@ -35,7 +41,7 @@ def only(directory: Path, *ids: str) -> list[ScenarioResult]:
 def test_all_25_scenario_files_are_valid() -> None:
     scenarios, problems = load_scenarios(SCENARIO_DIR)
     assert problems == []
-    assert tuple(s.id for s in scenarios) == SCENARIO_IDS
+    assert tuple(s.id for s in scenarios) == SCENARIO_IDS + EXTRA_SCENARIO_IDS
     for s in scenarios:
         assert s.expect or any(st["expect"] for st in s.steps) or s.pending
 
@@ -79,9 +85,9 @@ def test_wrong_reject_code_is_a_failure(scen_dir: Path) -> None:
 
 
 def test_pending_is_never_a_pass() -> None:
-    (s09,) = only(SCENARIO_DIR, "S09")  # everything provable passes; the T17 alert stays pending
-    assert s09.status == PENDING and s09.passed_checks == len(s09.checks) > 0
-    assert s09.requires == ["T17"]
+    (s25,) = only(SCENARIO_DIR, "S25")  # everything provable passes; the ADR-014 part stays pending
+    assert s25.status == PENDING and s25.passed_checks == len(s25.checks) > 0
+    assert s25.requires == ["T15"]
     results = [ScenarioResult("S01", "x", PENDING), ScenarioResult("S02", "y", PASS)]
     assert exit_code(results, [], 25, strict=False) == 0
     assert exit_code(results, [], 25, strict=True) == 1  # --strict: PENDING fails the gate
@@ -90,7 +96,23 @@ def test_pending_is_never_a_pass() -> None:
 
 
 def test_provable_scenarios_pass_for_real() -> None:
-    ids = ("S01", "S02", "S03", "S04", "S07", "S08", "S13", "S20", "S21", "S22")
+    ids = (
+        "S01",
+        "S02",
+        "S03",
+        "S04",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S13",
+        "S17",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S22",
+    )
     results = {r.id: r for r in only(SCENARIO_DIR, *ids)}
     assert {r.status for r in results.values()} == {
         PASS
@@ -137,16 +159,16 @@ def test_parse_rejects_malformed_files(tmp_path: Path, text: str, message: str) 
 
 def test_action_steps_must_declare_pending(scen_dir: Path) -> None:
     path = next(scen_dir.glob("S23_*.yaml"))
-    text = path.read_text(encoding="utf-8")
-    path.write_text(text[: text.index("pending:")], encoding="utf-8")
+    text = path.read_text(encoding="utf-8").replace("kind: backfill,", "kind: not_an_action,")
+    path.write_text(text, encoding="utf-8")
     with pytest.raises(ScenarioError, match="declare pending"):
         parse_scenario(path)
 
 
 def test_pending_items_must_name_blocking_tasks(scen_dir: Path) -> None:
-    path = next(scen_dir.glob("S09_*.yaml"))
+    path = next(scen_dir.glob("S25_*.yaml"))
     path.write_text(
-        path.read_text(encoding="utf-8").replace("requires: [T17]", "requires: []"),
+        path.read_text(encoding="utf-8").replace("requires: [T15]", "requires: []"),
         encoding="utf-8",
     )
     with pytest.raises(ScenarioError, match="requires"):
@@ -188,11 +210,68 @@ def test_publication_checks_are_real_and_can_fail(scen_dir: Path) -> None:
 
 def test_executable_actions_need_no_pending_but_unknown_actions_do(scen_dir: Path) -> None:
     path = next(scen_dir.glob("S10_*.yaml"))
-    text = path.read_text(encoding="utf-8")
-    path.write_text(text[: text.index("pending:")], encoding="utf-8")
     assert parse_scenario(path).pending == []  # finalise / till closure run for real
     path23 = next(scen_dir.glob("S23_*.yaml"))
-    text23 = path23.read_text(encoding="utf-8")
-    path23.write_text(text23[: text23.index("pending:")], encoding="utf-8")
+    text23 = path23.read_text(encoding="utf-8").replace("kind: backfill,", "kind: not_an_action,")
+    path23.write_text(text23, encoding="utf-8")
     with pytest.raises(ScenarioError, match="declare pending"):
         parse_scenario(path23)
+
+
+def test_keep_existing_release_publishes_original_figures_and_keeps_history_empty(
+    scen_dir: Path,
+) -> None:
+    path = next(scen_dir.glob("S25_*.yaml"))
+    text = path.read_text(encoding="utf-8")
+    text = text.replace("decision: ACCEPT_INCOMING", "decision: KEEP_EXISTING")
+    text = text.replace("counts: {core_txn_line_history: 1}", "counts: {core_txn_line_history: 0}")
+    text = text[: text.index("\nexpect:\n  counts:")] + (
+        "\nexpect:\n"
+        "  core_matches_truth: [d1_t01]\n"
+        "  invariants: holds\n"
+        "  sql:\n"
+        "    - why: conflict kept as existing, case RELEASED by the approver, day back to PROVISIONAL\n"
+        '      query: "SELECT c.resolution, q.status, q.resolution_action, (SELECT status FROM recon_store_day_state), (SELECT count(*) FROM audit_user_action) FROM core_key_conflict c JOIN recon_quarantine_case q ON q.case_id = c.resolved_case_id"\n'
+        "      rows: [[KEPT_EXISTING, RELEASED, KEEP_EXISTING, PROVISIONAL, 1]]\n"
+    )
+    path.write_text(text, encoding="utf-8")
+    (res,) = only(scen_dir, "S25")
+    assert res.status == PASS, res.checks
+
+
+def test_release_validation_rejects_short_note_and_unimplemented_override() -> None:
+    from posrecon.recon.release import ReleaseError, _validate
+
+    with pytest.raises(ReleaseError, match="20 characters"):
+        _validate("KEEP_EXISTING", "too short")
+    with pytest.raises(ReleaseError, match="not implemented"):
+        _validate("OVERRIDE_PUBLISH", "x" * 30)
+    with pytest.raises(ReleaseError, match="unknown"):
+        _validate("DELETE_EVERYTHING", "x" * 30)
+    assert _validate("KEEP_EXISTING", "  " + "x" * 25 + "  ") == "x" * 25
+
+
+def test_reingest_backfill_of_unchanged_archive_creates_no_versions(scen_dir: Path) -> None:
+    path = next(scen_dir.glob("S23_*.yaml"))
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("mode: REPUBLISH", "mode: REINGEST"),
+        encoding="utf-8",
+    )
+    (res,) = only(scen_dir, "S23")
+    assert res.status == PASS, res.checks
+
+
+def test_backfill_request_validation() -> None:
+    from datetime import date
+
+    from posrecon.backfill import BackfillError, date_range
+
+    assert date_range(date(2026, 12, 1), date(2026, 12, 3)) == [
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+    ]
+    with pytest.raises(BackfillError):
+        date_range(date(2026, 12, 3), date(2026, 12, 1))
+    with pytest.raises(BackfillError):
+        date_range(date(2025, 1, 1), date(2026, 12, 1))

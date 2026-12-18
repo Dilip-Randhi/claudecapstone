@@ -42,7 +42,11 @@ Check the sensor and VM resources; run `posrecon ingest --now`; inform trading w
 
 ## 8. Backfill
 
-`posrecon backfill --from <date> --to <date> [--stores S012,S047] --mode REPUBLISH|REINGEST`; monitor checkpoints (`ops.backfill_checkpoint`); confirm the expected number of new versions. A restart resumes from the first non-DONE date. Restatements carry reason BACKFILL. (Pending T16.)
+`posrecon backfill --from <date> --to <date> [--stores S012,S047] --mode REPUBLISH|REINGEST`; monitor checkpoints (`ops.backfill_checkpoint`); confirm the expected number of new versions. A restart resumes from the first non-DONE date. Restatements carry reason BACKFILL. Sequential (one transaction per date plus its checkpoint). Measured on the demo profile: 30-day republish and re-ingest times are in [evaluation-report.md](evaluation-report.md).
+
+## 8a. Slow API / SQLite lock errors
+
+GET endpoints use a pooled READONLY engine (deferred `BEGIN`, never the write lock); only commands use the API role. If `/api/v1` p95 climbs, rerun `python -m eval.load` (20 users) and compare with `eval/results/load.json`; results vary 2x between runs on a busy machine, so judge by repeated runs. `database is locked` on a GET means a GET is using the API engine: that is a bug. `GET /api/v1/chaos/latest` serves the newest `eval/results/chaos_seed*.json` (override the folder with `CHAOS_RESULTS_DIR`).
 
 ## 9. Deploy / rollback / restore
 

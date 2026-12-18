@@ -42,6 +42,10 @@ steps:
 expect:
   core_matches_truth: [d1_t01]
   counts: {core_key_conflict: 1}
-pending:
-  - requires: [T10, T11]
-    assertion: "store-day QUARANTINED with reason R08 (quarantine case opened)"
+  sql:
+    - why: R08 (open key conflict) fails; the day was already published (v1) so it is quarantined under review
+      query: "SELECT group_concat(rule_code) FROM (SELECT DISTINCT rule_code FROM recon_check_result WHERE passed = 0 ORDER BY rule_code)"
+      rows: [["R08"]]
+    - why: the store-day is QUARANTINED with one OPEN case listing exactly these reasons
+      query: "SELECT s.status, s.under_review, (SELECT count(*) FROM recon_quarantine_case WHERE status = 'OPEN'), (SELECT reason_codes FROM recon_quarantine_case WHERE status = 'OPEN') FROM recon_store_day_state s"
+      rows: [[QUARANTINED, 1, 1, '["R08"]']]

@@ -44,6 +44,6 @@ expect:
     - why: the FINAL version has the same figures as the PROVISIONAL one (status change only)
       query: "SELECT version, status, tills_expected, tills_reported, net_sales_paise = ${d1_t01.net} + ${d1_t02.net} FROM publish_store_day_sales ORDER BY version"
       rows: [[1, PROVISIONAL, 3, 2, 1], [2, FINAL, 2, 2, 1]]
-pending:
-  - requires: [T17]
-    assertion: "TILL_OVERDUE alert at the cutoff, raised once (the overdue data is in recon_store_day_state.overdue)"
+    - why: TILL_OVERDUE (W02, WARN) was raised once at the cutoff and is not repeated by the later evaluations
+      query: "SELECT code, severity, store_id, business_date, dedupe_key FROM ops_alert"
+      rows: [[TILL_OVERDUE, WARN, S012, "2026-12-01", "TILL_OVERDUE:S012:2026-12-01"]]

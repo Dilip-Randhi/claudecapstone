@@ -10,6 +10,7 @@ from sqlalchemy import Engine, text
 from posrecon.clock import Clock
 from posrecon.db.engine import transaction
 from posrecon.db.timeutil import to_db_ts
+from posrecon.ops import alerts
 
 COUNTERS = (
     "files_seen",
@@ -83,3 +84,4 @@ def fail_run(engine: Engine, clock: Clock, run_id: int, error: str) -> None:
             ),
             {"now": to_db_ts(clock.now()), "err": error[:1000], "id": run_id},
         )
+    alerts.record_alerts(engine, clock, [alerts.run_failed(run_id, error)])  # T17: RUN_FAILED, HIGH

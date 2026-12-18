@@ -1,0 +1,31 @@
+{
+  "api": {
+    "errors": 0,
+    "p95_ms_all": 185.3,
+    "p95_ms_by_path": {
+      "/api/v1/alerts": 87.8,
+      "/api/v1/metrics/summary": 195.5,
+      "/api/v1/quarantine": 98.7,
+      "/api/v1/runs": 127.9,
+      "/api/v1/sales": 136.5,
+      "/api/v1/store-days/S": 152.5,
+      "/api/v1/stores": 339.6
+    },
+    "p95_ms_map_store_day": 198.5,
+    "requests": 5810,
+    "seconds": 30,
+    "users": 20
+  },
+  "files_timed": 154,
+  "freshness": {
+    "batch_seconds": 56.6,
+    "files_per_second": 2.72,
+    "files_timed": 154,
+    "published_by_0600_pct": "100.0",
+    "published_store_days": 39,
+    "store_days_timed": 39
+  },
+  "nights": 3,
+  "seed": 42,
+  "store_days_timed": 39
+}

@@ -26,8 +26,9 @@ expect:
     - why: the lines are untouched and equal ground truth
       query: "SELECT sum(line_amount_paise) FROM core_txn_line"
       rows: [["${d1_t01.net+0}"]]
-pending:
-  - requires: [T10]
-    assertion: "R05 fails (trailer net differs from the sum of lines)"
-  - requires: [T11]
-    assertion: "store-day QUARANTINED"
+    - why: R05 fails (trailer net differs from the sum of lines); R06 fails too because the tampered trailer also moved a tender total
+      query: "SELECT group_concat(rule_code) FROM (SELECT DISTINCT rule_code FROM recon_check_result WHERE passed = 0 ORDER BY rule_code)"
+      rows: [["R05,R06"]]
+    - why: the store-day is QUARANTINED with one OPEN case listing exactly these reasons
+      query: "SELECT s.status, s.under_review, (SELECT count(*) FROM recon_quarantine_case WHERE status = 'OPEN'), (SELECT reason_codes FROM recon_quarantine_case WHERE status = 'OPEN') FROM recon_store_day_state s"
+      rows: [[QUARANTINED, 0, 1, '["R05","R06"]']]

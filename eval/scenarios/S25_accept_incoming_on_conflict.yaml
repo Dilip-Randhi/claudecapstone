@@ -21,12 +21,24 @@ steps:
       core_matches_truth: [d1_t01]
   - id: release
     action: {kind: release, decision: ACCEPT_INCOMING, note: "incoming price corrected by head office"}
+    expect:
+      counts: {core_txn_line_history: 1}
 expect:
-  counts: {core_key_conflict: 1}
+  counts: {core_key_conflict: 1, core_txn_line_history: 1, audit_user_action: 1}
+  invariants: holds
+  sql:
+    - why: the conflict is resolved as ACCEPTED_INCOMING and the case is RELEASED by the approver with the note
+      query: "SELECT c.resolution, q.status, q.resolution_action, q.resolved_by, length(q.resolution_note) >= 20 FROM core_key_conflict c JOIN recon_quarantine_case q ON q.case_id = c.resolved_case_id"
+      rows: [[ACCEPTED_INCOMING, RELEASED, ACCEPT_INCOMING, approver.scenario, 1]]
+    - why: the old row is kept in history and core holds the incoming price (100 paise more)
+      query: "SELECT h.unit_price_paise + 100 = l.unit_price_paise, h.superseded_case_id = (SELECT case_id FROM recon_quarantine_case) FROM core_txn_line_history h JOIN core_txn_line l USING (store_id, till_id, business_date, txn_no, line_no)"
+      rows: [[1, 1]]
+    - why: the audit row (written by the API role at submission) records the approver, the action and the note
+      query: "SELECT actor, role, action, target, json_extract(payload, '$.note') FROM audit_user_action"
+      rows: [[approver.scenario, approver, RELEASE_ACCEPT_INCOMING, "case:1", "incoming price corrected by head office"]]
+    - why: the accepted line no longer matches the till's own Z trailer (it was not corrected), so R01 fails and the day is quarantined again under review with its v1 figure kept
+      query: "SELECT status, under_review, current_version FROM recon_store_day_state"
+      rows: [[QUARANTINED, 1, 1]]
 pending:
   - requires: [T15]
-    assertion: "ACCEPT_INCOMING replaces the conflicting line and keeps the old row in core_txn_line_history"
-  - requires: [T12, T15]
-    assertion: "published version v+1 carries the incoming values; restatement reason RELEASE"
-  - requires: [T15]
-    assertion: "an audit_user_action row records the approver and note"
+    assertion: "published version v+1 carries the incoming values; restatement reason RELEASE. NOT provable with this fixture: the amended line is not matched by a corrected Z trailer, so accepting it re-quarantines the day (R01). A corrected trailer is a TRAILER conflict, and ACCEPT_INCOMING of TRAILER / PAYMENT conflicts needs history tables that do not exist (migration 0002 + ADR). Human decision needed."

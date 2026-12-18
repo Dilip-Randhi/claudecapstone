@@ -33,6 +33,13 @@ make db-init    # create/migrate data/posrecon.db (SQLite, no server needed)
 make verify     # lint, typecheck, tests, scenarios, validate
 make down
 ```
+Evaluation and checks (real output only, see [docs/evaluation-report.md](docs/evaluation-report.md) and the table in [docs/one-page-summary.md](docs/one-page-summary.md)):
+```bash
+python -m eval.chaos --seed 42 --faults 40 --profile demo --days 30 --out eval/results   # ~10 min
+python -m eval.load                       # freshness batch + 20-user API test, ~3 min
+python -m eval.report                     # regenerates docs/evaluation-report.md, ~1 min
+cd frontend && npm run e2e                # Playwright smoke against the real API, ~1.5 min
+```
 Other targets: `make help`. `make demo`, `make chaos`, `make eval-report`, `make rollback` are pending their tasks (see Makefile).
 
 ## Working with Claude Code

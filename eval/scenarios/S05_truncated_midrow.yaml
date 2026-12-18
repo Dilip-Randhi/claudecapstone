@@ -28,8 +28,9 @@ expect:
     - why: "only the 18 complete rows before the cut are loaded"
       query: "SELECT (SELECT count(*) FROM core_txn_line) + (SELECT count(*) FROM core_txn_payment)"
       rows: [[18]]
-pending:
-  - requires: [T10]
-    assertion: "R01 fails (no valid trailer); R03/R04 as applicable"
-  - requires: [T11]
-    assertion: "store-day state QUARANTINED with a quarantine case"
+    - why: R01 (no valid trailer) and R07 (the cut transaction's payments are missing) fail; R02-R06 are not evaluated without a trailer (ADR-013)
+      query: "SELECT group_concat(rule_code) FROM (SELECT DISTINCT rule_code FROM recon_check_result WHERE passed = 0 ORDER BY rule_code)"
+      rows: [["R01,R07"]]
+    - why: the store-day is QUARANTINED with one OPEN case listing exactly these reasons
+      query: "SELECT s.status, s.under_review, (SELECT count(*) FROM recon_quarantine_case WHERE status = 'OPEN'), (SELECT reason_codes FROM recon_quarantine_case WHERE status = 'OPEN') FROM recon_store_day_state s"
+      rows: [[QUARANTINED, 0, 1, '["R01","R07"]']]

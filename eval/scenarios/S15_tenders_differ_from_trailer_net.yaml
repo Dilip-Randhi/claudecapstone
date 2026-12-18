@@ -23,8 +23,9 @@ expect:
     - why: trailer net is the truth but its tenders sum 500 paise above it
       query: "SELECT net_sales_paise, cash_paise + card_paise + upi_paise - net_sales_paise FROM core_till_trailer"
       rows: [["${d1_t01.net+0}", 500]]
-pending:
-  - requires: [T10]
-    assertion: "R02 fails (tenders do not sum to trailer net)"
-  - requires: [T11]
-    assertion: "store-day QUARANTINED"
+    - why: R02 fails (tenders do not sum to trailer net); R06 fails as the trailer tender no longer matches the payments
+      query: "SELECT group_concat(rule_code) FROM (SELECT DISTINCT rule_code FROM recon_check_result WHERE passed = 0 ORDER BY rule_code)"
+      rows: [["R02,R06"]]
+    - why: the store-day is QUARANTINED with one OPEN case listing exactly these reasons
+      query: "SELECT s.status, s.under_review, (SELECT count(*) FROM recon_quarantine_case WHERE status = 'OPEN'), (SELECT reason_codes FROM recon_quarantine_case WHERE status = 'OPEN') FROM recon_store_day_state s"
+      rows: [[QUARANTINED, 0, 1, '["R02","R06"]']]

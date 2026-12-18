@@ -1,0 +1,123 @@
+{
+  "baseline_naive": {
+    "published_store_days": 338,
+    "published_txn_count": 181256,
+    "truth_txn_count": 178108,
+    "wrong_published_store_days": 27
+  },
+  "by_fault": [
+    {
+      "actual": "Replay ignored",
+      "expected": "Replay ignored",
+      "fault": "DUPLICATE_EXACT",
+      "handled": 7,
+      "injected": 7
+    },
+    {
+      "actual": "All rows SAME, no change",
+      "expected": "All rows SAME, no change",
+      "fault": "DUPLICATE_REEXPORT",
+      "handled": 6,
+      "injected": 6
+    },
+    {
+      "actual": "Provisional without it, then restated correctly",
+      "expected": "Provisional without it, then restated correctly",
+      "fault": "LATE",
+      "handled": 5,
+      "injected": 5
+    },
+    {
+      "actual": "R01 fails, quarantined; auto-resolves on resend",
+      "expected": "R01 fails, quarantined; auto-resolves on resend",
+      "fault": "TRUNCATED_MIDROW",
+      "handled": 4,
+      "injected": 4
+    },
+    {
+      "actual": "R01 fails, quarantined; auto-resolves on resend",
+      "expected": "R01 fails, quarantined; auto-resolves on resend",
+      "fault": "TRUNCATED_CLEAN",
+      "handled": 4,
+      "injected": 4
+    },
+    {
+      "actual": "Provisional n-1; overdue at cutoff; never FINAL",
+      "expected": "Provisional n-1; overdue at cutoff; never FINAL",
+      "fault": "MISSING",
+      "handled": 5,
+      "injected": 5
+    },
+    {
+      "actual": "R08, quarantined, original kept",
+      "expected": "R08, quarantined, original kept",
+      "fault": "CONFLICT",
+      "handled": 1,
+      "injected": 1
+    },
+    {
+      "actual": "Quarantined (R02 or R05/R06)",
+      "expected": "Quarantined (R02 or R05/R06)",
+      "fault": "TRAILER_TAMPER",
+      "handled": 2,
+      "injected": 2
+    },
+    {
+      "actual": "File rejected F0x, no rows",
+      "expected": "File rejected F0x, no rows",
+      "fault": "BAD_HEADER",
+      "handled": 5,
+      "injected": 5
+    },
+    {
+      "actual": "Both days correct, no restatement",
+      "expected": "Both days correct, no restatement",
+      "fault": "OUT_OF_ORDER",
+      "handled": 1,
+      "injected": 1
+    }
+  ],
+  "days": 30,
+  "faults_handled_correctly": 40,
+  "faults_injected": 40,
+  "generated_at": "2026-12-18T08:36:03Z",
+  "handling_rate_pct": "100.0",
+  "invariant_violations": [],
+  "invariants_passed": 6,
+  "invariants_total": 6,
+  "metrics": {
+    "clean_store_days": 297,
+    "duplicate_transaction_rate_pct_after_replay": "0.0",
+    "false_quarantine_rate_pct": "0.0",
+    "false_quarantines": 0,
+    "lineage_completeness_pct": "100.0",
+    "published_store_days": 336,
+    "quarantine_recall_pct": "100.0",
+    "reconciliation_pass_rate_pct": "99.1",
+    "replay_changed_nothing": true,
+    "restatement_correctness_pct": "100.0",
+    "restatements": 5,
+    "wrong_published_store_days": 0
+  },
+  "profile": "demo",
+  "seed": 42,
+  "timings": {
+    "backfill_reingest_30d_s": 107.58,
+    "backfill_reingest_unchanged": 1.0,
+    "backfill_republish_30d_s": 12.11,
+    "backfill_republish_unchanged": 1.0,
+    "ingest_total_s": 474.7
+  },
+  "weights": {
+    "BAD_HEADER": 8,
+    "CONFLICT": 8,
+    "DUPLICATE_EXACT": 20,
+    "DUPLICATE_REEXPORT": 10,
+    "LATE": 15,
+    "MISSING": 10,
+    "OUT_OF_ORDER": 5,
+    "TRAILER_TAMPER": 8,
+    "TRUNCATED_CLEAN": 8,
+    "TRUNCATED_MIDROW": 8
+  }
+}

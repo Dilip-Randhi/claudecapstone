@@ -11,6 +11,7 @@ Exit code: 0 if 25 valid scenario files exist and none FAILS (``--strict``: and 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -27,7 +28,8 @@ from sqlalchemy import text
 
 from eval.filebuild import BuiltFile, build_file
 from eval.scenario import EXECUTABLE_ACTIONS, SCENARIO_IDS, Scenario, load_scenarios
-from posrecon.clock import ManualClock
+from posrecon.backfill import BackfillInterrupted, create_backfill, run_backfill
+from posrecon.clock import IST, ManualClock
 from posrecon.db.engine import create_db_engine, transaction
 from posrecon.db.init import init_database
 from posrecon.db.roles import DbRole
@@ -36,6 +38,7 @@ from posrecon.ops.fingerprint import db_fingerprint
 from posrecon.ops.invariants import check_all
 from posrecon.publish.publish import figures_as_of
 from posrecon.recon.finalise import record_till_closure, remove_till_closure, run_finalise
+from posrecon.recon.release import run_release_command, submit_release
 
 SCENARIO_DIR = Path(__file__).parent / "scenarios"
 CODE_VERSION = "scenario-runner"
@@ -106,6 +109,8 @@ class _Run:
         self.admin = create_db_engine(db_path, DbRole.ADMIN)
         self.pipeline = create_db_engine(db_path, DbRole.PIPELINE)
         self.readonly = create_db_engine(db_path, DbRole.READONLY)
+        self.api = create_db_engine(db_path, DbRole.API)
+        self.backfill_id = 0
         self.clock = ManualClock(datetime.fromisoformat(sc.clock_start))
         self.built: dict[str, BuiltFile] = {
             fid: build_file(sc.seed, spec) for fid, spec in sc.files.items()
@@ -117,7 +122,7 @@ class _Run:
         self._seed_master()
 
     def close(self) -> None:
-        for e in (self.admin, self.pipeline, self.readonly):
+        for e in (self.admin, self.pipeline, self.readonly, self.api):
             e.dispose()
 
     def _seed_master(self) -> None:
@@ -170,6 +175,31 @@ class _Run:
         self.clock.advance(timedelta(seconds=1))
         if kind == "finalise":
             run_finalise(self.pipeline, self.clock, code_version=CODE_VERSION)
+        elif (
+            kind == "release"
+        ):  # T15: the single OPEN case of the scenario, executed as the approver
+            (case_id,) = self.query(
+                "SELECT case_id FROM recon_quarantine_case WHERE status = 'OPEN'"
+            )[0]
+            command_id = submit_release(  # API role: ops_command + audit row
+                self.api, self.clock, case_id=int(case_id), action=str(act["decision"]),
+                actor=str(act.get("actor", "approver.scenario")), note=str(act["note"]),
+            )  # fmt: skip
+            run_release_command(self.pipeline, self.clock, command_id, code_version=CODE_VERSION)
+        elif kind in ("backfill", "backfill_resume"):  # T16
+            if kind == "backfill":
+                today = self.clock.now().astimezone(IST).date()
+                self.backfill_id = create_backfill(
+                    self.pipeline, self.clock, mode=str(act["mode"]), requested_by="scenario",
+                    from_date=today - timedelta(days=int(act["days"]) - 1), to_date=today,
+                )  # fmt: skip
+            with contextlib.suppress(
+                BackfillInterrupted
+            ):  # killed on purpose; the next action resumes
+                run_backfill(
+                    self.pipeline, self.clock, self.backfill_id, code_version=CODE_VERSION,
+                    kill_after=act.get("kill_after_checkpoints"),
+                )  # fmt: skip
         elif kind == "record_till_closure":
             record_till_closure(
                 self.admin,
@@ -404,7 +434,7 @@ def run_all(
         for sc in selected:
             results.append(run_scenario(sc, template, root / "runs"))
     # Windows keeps SQLite files briefly locked; TemporaryDirectory cleans after engines are disposed.
-    return results, problems, len(scenarios)
+    return results, problems, sum(sc.id in SCENARIO_IDS for sc in scenarios)
 
 
 def exit_code(results: list[ScenarioResult], problems: list[str], valid: int, strict: bool) -> int:

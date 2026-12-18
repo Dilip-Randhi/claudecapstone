@@ -21,6 +21,7 @@ steps:
         - {file: bad_fields, status: REJECTED, reject_code: F03, affected_count: 0}
 expect:
   counts: {core_txn_line: 0, core_txn_payment: 0, core_till_trailer: 0, core_key_conflict: 0}
-pending:
-  - requires: [T17]
-    assertion: "an alert is raised for each rejected file"
+  sql:
+    - why: one FILE_REJECTED WARN alert per rejected file (F03, F07)
+      query: "SELECT code, severity, json_extract(payload, '$.reject_code') FROM ops_alert ORDER BY json_extract(payload, '$.reject_code')"
+      rows: [[FILE_REJECTED, WARN, F03], [FILE_REJECTED, WARN, F07]]

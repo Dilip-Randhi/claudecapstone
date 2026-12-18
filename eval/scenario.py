@@ -9,7 +9,15 @@ from typing import Any
 
 import yaml
 
-SCENARIO_IDS = tuple(f"S{n:02d}" for n in range(1, 26))
+SCENARIO_IDS = tuple(
+    f"S{n:02d}" for n in range(1, 26)
+)  # plan 15.2: required, the gate fails without one
+EXTRA_SCENARIO_IDS = (
+    "S26",
+    "S27",
+    "S28",
+)  # rule coverage beyond the plan (R03, R04, R06); optional
+ALLOWED_IDS = SCENARIO_IDS + EXTRA_SCENARIO_IDS
 _FILE_RE = re.compile(r"(S[0-9]{2})_[a-z0-9_]+\.yaml")
 _TASK_RE = re.compile(r"T[0-9]{2}")
 _EXPECT_KEYS = {
@@ -23,7 +31,16 @@ _EXPECT_KEYS = {
     "order_independent",
 }
 # Action kinds the runner can execute (T13). Others (backfill, release: T15/T16) must declare pending items.
-EXECUTABLE_ACTIONS = frozenset({"finalise", "record_till_closure", "remove_till_closure"})
+EXECUTABLE_ACTIONS = frozenset(
+    {
+        "finalise",
+        "record_till_closure",
+        "remove_till_closure",
+        "release",
+        "backfill",
+        "backfill_resume",
+    }
+)
 _STEP_KEYS = {"id", "at", "drop", "replay_archive", "action", "expect"}
 _TOP_KEYS = {
     "id", "title", "plan_ref", "seed", "clock", "master", "files", "steps", "expect", "pending",
@@ -83,8 +100,8 @@ def parse_scenario(path: Path) -> Scenario:
     for key in ("id", "title", "plan_ref", "seed", "clock", "master", "files", "steps"):
         if key not in raw:
             raise ScenarioError(f"{path.name}: missing key {key!r}")
-    if raw["id"] != m.group(1) or raw["id"] not in SCENARIO_IDS:
-        raise ScenarioError(f"{path.name}: id {raw['id']!r} must equal the file prefix S01..S25")
+    if raw["id"] != m.group(1) or raw["id"] not in ALLOWED_IDS:
+        raise ScenarioError(f"{path.name}: id {raw['id']!r} must equal the file prefix S01..S28")
     if not isinstance(raw["seed"], int) or isinstance(raw["seed"], bool):
         raise ScenarioError(f"{path.name}: seed must be an integer")
     if not isinstance(raw["clock"], dict) or "start" not in raw["clock"]:

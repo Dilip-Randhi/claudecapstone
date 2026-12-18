@@ -113,8 +113,8 @@ security: ## Local scans: bandit, pip-audit, npm audit, gitleaks, trivy (last tw
 verify: lint typecheck test scenarios validate ## Everything a task needs before "done"
 
 # ---------------------------------------------------------------- demo / operations (humans)
-demo: ## Clean clone to working system (pending T05, T14, T18, T19, T28)
-	@echo "make demo is not implemented yet (pending T05, T14, T18, T19, T28)." >&2; exit 1
+demo: ## Seed the demo profile through the real pipeline, serve API + UI, smoke-check, print URLs (DEMO_ARGS=--no-serve to exit after the check)
+	$(PY) python -m eval.demo $(DEMO_ARGS)
 
 rollback: ## Redeploy a previous image tag on non-prod: make rollback TAG=<sha> (HUMAN ONLY; pending T27)
 	@test -n "$(TAG)" || { echo "usage: make rollback TAG=<git-sha>" >&2; exit 2; }
