@@ -4,7 +4,7 @@ title: <one-line behaviour under test>
 covers: [FRnn-ACn, Rnn]          # requirements / rules / alerts proven by this scenario
 seed: 42
 fixture:
-  profile: demo                   # demo | eval
+  profile: standard               # standard | eval
   stores: [S012]
   business_date: 2026-12-01
   generate: clean_day             # or a fault from plan 15.1, e.g. TRUNCATED_MIDROW

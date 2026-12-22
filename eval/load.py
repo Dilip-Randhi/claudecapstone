@@ -2,7 +2,7 @@
 
 Freshness: the last night's files (all 40 stores) land together; the wall-clock from "files dropped" to "every
 store-day published" is an UPPER BOUND for the per-store-day arrival-to-publication p95 (a single batch, not a
-distribution). API: a real uvicorn process serves the resulting SQLite file to 20 threads for a fixed time.
+distribution). API: a real waitress process serves the resulting SQLite file to 20 threads for a fixed time.
 """
 
 from __future__ import annotations
@@ -73,19 +73,10 @@ def freshness(chaos: Chaos, nights: int) -> dict[str, Any]:
 def api_load(db: Path, users: int, seconds: int, day: str) -> dict[str, Any]:
     key = "load-test-signing-key-" + "x" * 24
     hashed = bcrypt.hashpw(b"load-pw", bcrypt.gensalt(4)).decode()
-    env = {**os.environ, "DATABASE_PATH": str(db), "JWT_SIGNING_KEY": key,
+    env = {**os.environ, "DATABASE_PATH": str(db), "JWT_SIGNING_KEY": key, "API_HOST": "127.0.0.1", "API_PORT": str(PORT),
            "API_USERS": json.dumps([{"username": "load", "password_hash": hashed, "role": "viewer"}])}  # fmt: skip
-    proc = subprocess.Popen(  # noqa: S603
-        [
-            sys.executable,
-            "-m",
-            "uvicorn",
-            "backend.api.main:app",
-            "--port",
-            str(PORT),
-            "--log-level",
-            "warning",
-        ],
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "backend.api"],
         env=env,
     )
     base = f"http://127.0.0.1:{PORT}"

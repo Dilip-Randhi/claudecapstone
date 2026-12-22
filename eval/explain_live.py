@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import Any
 
 import bcrypt
-from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from backend.api.main import create_app
@@ -40,7 +39,7 @@ CONFLICT = [
 
 def build_quarantine(workdir: Path) -> Path:
     """Seed one clean night, then deliver a conflicting resend of one till file (R08): one OPEN quarantine case."""
-    chaos = Chaos(dataclasses.replace(PROFILES["demo"], days=1), 42, 0, workdir)
+    chaos = Chaos(dataclasses.replace(PROFILES["standard"], days=1), 42, 0, workdir)
     try:
         chaos.base_skip = set()
         chaos.seed_master()
@@ -90,41 +89,41 @@ def main(argv: list[str] | None = None) -> int:
                 "No key found: run from the claudecapstone folder and set ANTHROPIC_API_KEY in .env. The fallback is used."
             )
         app = create_app(settings)
-        with TestClient(app) as client:
-            token = client.post(
-                "/api/v1/auth/login", json={"username": "u", "password": "live-check"}
-            ).json()["access_token"]
-            headers = {"Authorization": f"Bearer {token}"}
-            cases = client.get("/api/v1/quarantine", headers=headers).json()["items"]
-            if not cases:
-                print("FAILED: no quarantine case was created")
-                return 1
-            case_id = cases[0]["case_id"]
-            print(
-                f"case {case_id}: {cases[0]['store_id']} {cases[0]['business_date']} reasons {cases[0]['reason_codes']}"
+        client = app.test_client()
+        token = client.post(
+            "/api/v1/auth/login", json={"username": "u", "password": "live-check"}
+        ).get_json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        cases = client.get("/api/v1/quarantine", headers=headers).get_json()["items"]
+        if not cases:
+            print("FAILED: no quarantine case was created")
+            return 1
+        case_id = cases[0]["case_id"]
+        print(
+            f"case {case_id}: {cases[0]['store_id']} {cases[0]['business_date']} reasons {cases[0]['reason_codes']}"
+        )
+        depth = "deep" if args.deep else "quick"
+        for attempt in ("first call", "second call (expect cached)"):
+            r = client.post(
+                f"/api/v1/quarantine/{case_id}/explain", json={"depth": depth}, headers=headers
             )
-            depth = "deep" if args.deep else "quick"
-            for attempt in ("first call", "second call (expect cached)"):
-                r = client.post(
-                    f"/api/v1/quarantine/{case_id}/explain", json={"depth": depth}, headers=headers
-                )
-                body: dict[str, Any] = r.json()
-                print(
-                    f"\n--- {attempt}: HTTP {r.status_code}, source={body.get('source')}, model={body.get('model')}, cached={body.get('cached')}"
-                )
-                for key in (
-                    "summary",
-                    "likely_cause",
-                    "evidence_points",
-                    "recommended_action",
-                    "auto_resolves_if",
-                    "confidence",
-                    "advisory",
-                ):
-                    print(f"{key}: {body.get(key)}")
+            body: dict[str, Any] = r.get_json()
+            print(
+                f"\n--- {attempt}: HTTP {r.status_code}, source={body.get('source')}, model={body.get('model')}, cached={body.get('cached')}"
+            )
+            for key in (
+                "summary",
+                "likely_cause",
+                "evidence_points",
+                "recommended_action",
+                "auto_resolves_if",
+                "confidence",
+                "advisory",
+            ):
+                print(f"{key}: {body.get(key)}")
         for engine in (
-            app.state.engine,
-            app.state.reader,
+            app.extensions["engine"],
+            app.extensions["reader"],
         ):  # release the SQLite files (Windows keeps them locked)
             if engine is not None:
                 engine.dispose()

@@ -8,7 +8,7 @@ Source: Final plan v1.0 §14 (ADR 006), §7.2, §7.3, §9.6.
 
 ## Context
 
-`orchestration/` is a thin wrapper: file sensor (30 s poll), ingest job, hourly finalise schedule, command sensor (release, backfill), backfill job, global-invariant asset checks, run history UI. `src/posrecon/` is pure Python plus SQL, callable from CLI, tests and Dagster, and must not depend on Dagster or FastAPI. Ingest concurrency is 1.
+`orchestration/` is a thin wrapper: file sensor (30 s poll), ingest job, hourly finalise schedule, command sensor (release, backfill), backfill job, global-invariant asset checks, run history UI. `src/posrecon/` is pure Python plus SQL, callable from CLI, tests and Dagster, and must not depend on Dagster or Flask. Ingest concurrency is 1.
 
 ## Decision
 

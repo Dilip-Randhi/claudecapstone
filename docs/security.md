@@ -30,7 +30,7 @@ Inventory: `DATABASE_URL` (per role), `ANTHROPIC_API_KEY`, `JWT_SIGNING_KEY`, `A
 
 ## 4. Authentication and authorisation (§16.4)
 
-Demo-grade but real: seeded users with bcrypt-hashed passwords, JWT (15-minute access token), roles viewer / approver / admin enforced per endpoint and tested (a viewer calling release gets 403). SSO is future scope.
+Local-development grade but real: seeded users with bcrypt-hashed passwords, JWT (15-minute access token by default; `python run.py` sets 8 hours and keeps its signing key in `data/runtime/jwt.key` so a restart does not end sessions; the UI returns to sign-in on an expired token), roles viewer / approver / admin enforced per endpoint and tested. The local launcher creates one `admin` account (password from `APP_PASSWORD`) (a viewer calling release gets 403). SSO is future scope.
 
 ## 5. Scanning and triage (§16.5)
 
@@ -79,7 +79,7 @@ Pre-commit also checks gitleaks, ruff, eslint, and that `src/` never imports fro
 
 ## 7. Known limitations relevant to security (§22.2)
 
-- Demo-grade auth; one non-prod VM; no HA; SSO is future scope.
+- Local JWT auth; one non-prod VM; no HA; SSO is future scope.
 - The explainer can be wrong; it is advisory and grounded but not authoritative.
 - The till's own totals are trusted as the reference; a till that lies consistently is not detected (needs card settlement or cash count – stretch/future).
 - Synthetic data only; real POS exports need a per-vendor adapter.

@@ -17,6 +17,6 @@ class Profile:
 
 
 PROFILES: dict[str, Profile] = {
-    "demo": Profile("demo", 12, 14, date(2026, 12, 1)),
+    "standard": Profile("standard", 12, 14, date(2026, 12, 1)),
     "eval": Profile("eval", 40, 90, date(2026, 9, 2)),
 }

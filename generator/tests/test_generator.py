@@ -77,18 +77,18 @@ def test_same_seed_byte_identical_and_different_seed_differs(tmp_path: Path) -> 
     assert _hashes(gt_a) != _hashes(gt_c)
 
 
-# ---------------------------------------------------------------- (4) real demo profile
+# ---------------------------------------------------------------- (4) real standard profile
 @pytest.fixture(scope="module")
-def demo(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
-    out = tmp_path_factory.mktemp("demo_out")
+def standard(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    out = tmp_path_factory.mktemp("standard_out")
     gt = tmp_path_factory.mktemp("ground_truth_dir")
-    generate(PROFILES["demo"], 20261201, out, gt)
+    generate(PROFILES["standard"], 20261201, out, gt)
     return out, gt
 
 
-def test_demo_structure(demo: tuple[Path, Path]) -> None:
-    out, _ = demo
-    prof = PROFILES["demo"]
+def test_standard_structure(standard: tuple[Path, Path]) -> None:
+    out, _ = standard
+    prof = PROFILES["standard"]
     master = build_master(20261201, prof)
     assert len(master.stores) == 12
     files = sorted((out / "files").glob("*.psv"))
@@ -104,7 +104,7 @@ def test_demo_structure(demo: tuple[Path, Path]) -> None:
                 if store_trades(s, closed, d) and till_active(t, d):
                     expected.add(f"POS_{s.store_id}_{t.till_id}_{d:%Y%m%d}_01.psv")
     assert {f.name for f in files} == expected
-    # demo window contains all mid-period events
+    # standard window contains all mid-period events
     assert any(s.closed_on for s in master.stores)
     assert any(s.opened_on > prof.start_date for s in master.stores)
     assert any(t.active_from > prof.start_date for t in master.tills)
@@ -112,14 +112,14 @@ def test_demo_structure(demo: tuple[Path, Path]) -> None:
     assert len(master.store_closures) == 2
 
 
-def test_demo_files_all_verify(demo: tuple[Path, Path]) -> None:
-    out, _ = demo
+def test_standard_files_all_verify(standard: tuple[Path, Path]) -> None:
+    out, _ = standard
     for f in sorted((out / "files").glob("*.psv")):
         assert verify_file(f) == [], f.name
 
 
-def test_demo_truth_consistency(demo: tuple[Path, Path]) -> None:
-    out, gt = demo
+def test_standard_truth_consistency(standard: tuple[Path, Path]) -> None:
+    out, gt = standard
     # store-day totals equal sums recomputed from lines.csv / payments.csv
     sums: dict[tuple[str, str], list[int]] = {}
     for r in _rows(gt / "lines.csv"):
@@ -207,8 +207,8 @@ def test_start_date_override_moves_window(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------- (6) money formatting
-def test_money_fields_are_integers(demo: tuple[Path, Path]) -> None:
-    out, gt = demo
+def test_money_fields_are_integers(standard: tuple[Path, Path]) -> None:
+    out, gt = standard
     for f in sorted((out / "files").glob("*.psv"))[:60]:
         for line in f.read_text(encoding="utf-8").splitlines():
             p = line.split("|")
@@ -226,8 +226,8 @@ def test_money_fields_are_integers(demo: tuple[Path, Path]) -> None:
         assert 1000 <= int(r["unit_price_paise"]) <= 500000
 
 
-def test_file_bytes_use_lf_only(demo: tuple[Path, Path]) -> None:
-    out, _ = demo
+def test_file_bytes_use_lf_only(standard: tuple[Path, Path]) -> None:
+    out, _ = standard
     f = sorted((out / "files").glob("*.psv"))[0]
     data = f.read_bytes()
     assert b"\r" not in data and data.endswith(b"\n")
@@ -237,13 +237,13 @@ def test_file_bytes_use_lf_only(demo: tuple[Path, Path]) -> None:
 def test_cli_generate_verify_inject(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setitem(PROFILES, "demo", SMALL)  # keep the smoke test fast
+    monkeypatch.setitem(PROFILES, "standard", SMALL)  # keep the smoke test fast
     out, gt = tmp_path / "out", tmp_path / "gt_out"
     rc = main(
         [
             "generate",
             "--profile",
-            "demo",
+            "standard",
             "--seed",
             "5",
             "--out",
@@ -291,9 +291,9 @@ def _expected_from_csv(master_dir: Path, start: date, days: int) -> set[tuple[st
     return out
 
 
-def test_expected_rule_demo_files_match_master_csv(demo: tuple[Path, Path]) -> None:
-    out, _ = demo
-    prof = PROFILES["demo"]
+def test_expected_rule_standard_files_match_master_csv(standard: tuple[Path, Path]) -> None:
+    out, _ = standard
+    prof = PROFILES["standard"]
     expected = _expected_from_csv(out / "master", prof.start_date, prof.days)
     actual = set()
     for f in (out / "files").glob("*.psv"):

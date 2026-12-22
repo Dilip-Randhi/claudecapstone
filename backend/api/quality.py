@@ -10,15 +10,16 @@ import json
 from datetime import date, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from flask import current_app, request
+from pydantic import Field
 
 from backend.api.db import one_of, rows_of
 from backend.api.problems import Problem
-from backend.api.security import require
+from backend.api.routing import Param, Router
 from backend.api.util import money
 from posrecon.recon.codes import RULE_TITLES
 
-router = APIRouter(dependencies=[Depends(require("viewer"))])
+router = Router("quality", "/api/v1", role="viewer")
 
 Grain = Literal["day", "week", "month", "quarter", "year"]
 DIMENSIONS = ("complete", "consistent", "valid", "timely", "unique", "integrity")
@@ -95,12 +96,16 @@ class Scope:
         return {"a": self.a, "b": self.b, "s": self.store}
 
 
-def scope_of(
-    request: Request,
-    from_: Annotated[str | None, Query(alias="from")] = None,
-    to: str | None = None,
-    store: str | None = None,
-) -> Scope:
+SCOPE_PARAMS = {
+    "from": Param(str | None, None),
+    "to": Param(str | None, None),
+    "store": Param(str | None, None),
+}
+GRAIN = Param(Grain, "day")
+
+
+def scope_of(q: dict[str, Any]) -> Scope:
+    from_, to, store = q["from"], q["to"], q["store"]
     bounds = one_of(
         request,
         "SELECT min(business_date) AS lo, max(business_date) AS hi FROM recon_store_day_state "
@@ -116,8 +121,6 @@ def scope_of(
     return Scope(a, b, store)
 
 
-ScopeDep = Annotated[Scope, Depends(scope_of)]
-
 _DAYS = "business_date BETWEEN :a AND :b AND (:s IS NULL OR store_id = :s)"
 
 # Latest result per (store, till, date, rule): results are only written when they change (ADR-013).
@@ -131,12 +134,12 @@ _LATEST_RULES = (
 LatestRow = tuple[str, str, str, int, int, int]  # store, date, rule, passed, total, last run id
 
 
-def _latest(request: Request, sc: Scope) -> list[LatestRow]:
+def _latest(sc: Scope) -> list[LatestRow]:
     """Latest result per (store, till, date, rule), summed per (store, date, rule). Results are written only when
     they change (ADR-013), so a new run id is the only thing that can change this: it keys the cache."""
     head = one_of(request, "SELECT COALESCE(max(run_id), 0) AS m FROM recon_check_result")
     key = (head["m"] if head else 0, sc.a, sc.b, sc.store)
-    cache: dict[Any, list[LatestRow]] = request.app.state.__dict__.setdefault("rule_cache", {})
+    cache: dict[Any, list[LatestRow]] = current_app.extensions.setdefault("rule_cache", {})
     if key not in cache:
         rows = rows_of(
             request,
@@ -154,9 +157,9 @@ def _latest(request: Request, sc: Scope) -> list[LatestRow]:
     return cache[key]
 
 
-def _rule_counts(request: Request, sc: Scope) -> dict[str, dict[str, int]]:
+def _rule_counts(sc: Scope) -> dict[str, dict[str, int]]:
     out: dict[str, dict[str, int]] = {}
-    for _store, _day, rule, passed, total, run in _latest(request, sc):
+    for _store, _day, rule, passed, total, run in _latest(sc):
         c = out.setdefault(rule, {"passed": 0, "total": 0, "last_run": 0})
         c["passed"] += passed
         c["total"] += total
@@ -164,7 +167,7 @@ def _rule_counts(request: Request, sc: Scope) -> dict[str, dict[str, int]]:
     return out
 
 
-def _dimension_inputs(request: Request, sc: Scope) -> dict[str, dict[str, int]]:
+def _dimension_inputs(sc: Scope) -> dict[str, dict[str, int]]:
     """Raw counters per store behind the six dimensions (so overall = sum of the stores)."""
     out: dict[str, dict[str, int]] = {}
 
@@ -220,7 +223,7 @@ def _dimension_inputs(request: Request, sc: Scope) -> dict[str, dict[str, int]]:
     ):
         s = slot(r["store_id"])
         s["records"], s["rejected"] = r["records"], r["rejected"]
-    for store, _day, rule, passed, total, _run in _latest(request, sc):
+    for store, _day, rule, passed, total, _run in _latest(sc):
         s = slot(store)
         for group, key in ((CONSISTENT, "cons"), (INTEGRITY, "int")):
             if rule in group:
@@ -266,7 +269,7 @@ def _sum_inputs(per_store: dict[str, dict[str, int]]) -> dict[str, int]:
 
 
 @router.get("/dates")
-def dates(request: Request) -> dict[str, Any]:
+def dates() -> dict[str, Any]:
     """Business dates that have data: the only dates the UI offers."""
     rows = rows_of(
         request,
@@ -282,8 +285,9 @@ def dates(request: Request) -> dict[str, Any]:
     }
 
 
-@router.get("/quality/overview")
-def overview(request: Request, sc: ScopeDep) -> dict[str, Any]:
+@router.get("/quality/overview", query=SCOPE_PARAMS)
+def overview(q: dict[str, Any]) -> dict[str, Any]:
+    sc = scope_of(q)
     states = {
         r["status"]: r["n"]
         for r in rows_of(
@@ -295,9 +299,9 @@ def overview(request: Request, sc: ScopeDep) -> dict[str, Any]:
             **sc.params,
         )
     }
-    inputs = _sum_inputs(_dimension_inputs(request, sc))
+    inputs = _sum_inputs(_dimension_inputs(sc))
     dims = _dimensions(inputs)
-    rules = _rule_counts(request, sc)
+    rules = _rule_counts(sc)
     open_cases = one_of(
         request,
         "SELECT count(*) AS n, COALESCE(sum(EXISTS (SELECT 1 FROM json_each(reason_codes) j WHERE j.value IN "
@@ -335,8 +339,9 @@ def overview(request: Request, sc: ScopeDep) -> dict[str, Any]:
     }
 
 
-@router.get("/quality/profile")
-def profile(request: Request, sc: ScopeDep) -> dict[str, Any]:
+@router.get("/quality/profile", query=SCOPE_PARAMS)
+def profile(q: dict[str, Any]) -> dict[str, Any]:
+    sc = scope_of(q)
     files = (
         one_of(
             request,
@@ -441,9 +446,10 @@ def profile(request: Request, sc: ScopeDep) -> dict[str, Any]:
     }
 
 
-@router.get("/quality/scores")
-def scores(request: Request, sc: ScopeDep) -> dict[str, Any]:
-    per_store = _dimension_inputs(request, sc)
+@router.get("/quality/scores", query=SCOPE_PARAMS)
+def scores(q: dict[str, Any]) -> dict[str, Any]:
+    sc = scope_of(q)
+    per_store = _dimension_inputs(sc)
     names = {
         r["store_id"]: r["store_name"]
         for r in rows_of(request, "SELECT store_id, store_name FROM ref_store")
@@ -464,9 +470,10 @@ def scores(request: Request, sc: ScopeDep) -> dict[str, Any]:
     }
 
 
-@router.get("/quality/rules")
-def rules(request: Request, sc: ScopeDep) -> dict[str, Any]:
-    counts = _rule_counts(request, sc)
+@router.get("/quality/rules", query=SCOPE_PARAMS)
+def rules(q: dict[str, Any]) -> dict[str, Any]:
+    sc = scope_of(q)
+    counts = _rule_counts(sc)
     last_started = {
         r["run_id"]: r["started_at"]
         for r in rows_of(request, "SELECT run_id, started_at FROM ops_pipeline_run")
@@ -491,8 +498,9 @@ def rules(request: Request, sc: ScopeDep) -> dict[str, Any]:
     return {"range": {"from": sc.a, "to": sc.b, "store": sc.store}, "items": items}
 
 
-@router.get("/quality/trends")
-def trends(request: Request, sc: ScopeDep, grain: Grain = "day") -> dict[str, Any]:
+@router.get("/quality/trends", query={**SCOPE_PARAMS, "grain": GRAIN})
+def trends(q: dict[str, Any]) -> dict[str, Any]:
+    sc, grain = scope_of(q), q["grain"]
     day_b = bucket_sql("business_date", grain)
     series: dict[str, dict[str, Any]] = {}
 
@@ -527,7 +535,7 @@ def trends(request: Request, sc: ScopeDep, grain: Grain = "day") -> dict[str, An
         **sc.params,
     ):
         at(r["b"])["files"], at(r["b"])["late_files"] = r["n"], r["late"]
-    for _store, day, _rule, passed, total, _run in _latest(request, sc):
+    for _store, day, _rule, passed, total, _run in _latest(sc):
         row = at(bucket_py(day, grain))
         row["rules_passed"] += passed
         row["rules_total"] += total
@@ -553,15 +561,18 @@ def _status_of(kind_status: str) -> str:
     return "OPEN" if kind_status == "OPEN" else "RESOLVED"
 
 
-@router.get("/quality/anomalies")
-def anomalies(
-    request: Request,
-    sc: ScopeDep,
-    status: Literal["OPEN", "RESOLVED"] | None = None,
-    kind: str | None = None,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
-) -> dict[str, Any]:
+@router.get(
+    "/quality/anomalies",
+    query={
+        **SCOPE_PARAMS,
+        "status": Param(Literal["OPEN", "RESOLVED"] | None, None),
+        "kind": Param(str | None, None),
+        "limit": Param(Annotated[int, Field(ge=1, le=200)], 50),
+        "offset": Param(Annotated[int, Field(ge=0)], 0),
+    },
+)
+def anomalies(q: dict[str, Any]) -> dict[str, Any]:
+    sc, status, kind, limit, offset = scope_of(q), q["status"], q["kind"], q["limit"], q["offset"]
     """Issues from existing records: quarantine cases, rejected files and overdue alerts (labels only)."""
     items: list[dict[str, Any]] = []
     for r in rows_of(
@@ -646,8 +657,9 @@ def anomalies(
     }
 
 
-@router.get("/pipeline/health")
-def pipeline_health(request: Request, sc: ScopeDep) -> dict[str, Any]:
+@router.get("/pipeline/health", query=SCOPE_PARAMS)
+def pipeline_health(q: dict[str, Any]) -> dict[str, Any]:
+    sc = scope_of(q)
     runs = (
         one_of(
             request,
@@ -701,8 +713,9 @@ def pipeline_health(request: Request, sc: ScopeDep) -> dict[str, Any]:
     }
 
 
-@router.get("/finance/overview")
-def finance_overview(request: Request, sc: ScopeDep, grain: Grain = "day") -> dict[str, Any]:
+@router.get("/finance/overview", query={**SCOPE_PARAMS, "grain": GRAIN})
+def finance_overview(q: dict[str, Any]) -> dict[str, Any]:
+    sc, grain = scope_of(q), q["grain"]
     """Clean figures only: current published versions of PROVISIONAL or FINAL days. Quarantined days are excluded
     (they keep a last version, ADR-007, but are not clean) and listed so the totals can be reconciled."""
     clean = (

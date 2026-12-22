@@ -1,7 +1,7 @@
-# API image (plan 17.1): FastAPI + uvicorn over the posrecon core. Build context = repository root:
+# API image (plan 17.1): Flask + waitress over the posrecon core. Build context = repository root:
 #   docker build -f deploy/Dockerfile.backend -t posrecon-api:dev .
 # Contains no credentials: configuration comes from the environment / Docker secret files at run time.
-# The ASGI module (backend.api.main:app) is created in T18; override with API_APP or the container command.
+# The WSGI app is backend.api.main:app, served by `python -m backend.api` (waitress, API_HOST/API_PORT).
 
 FROM python:3.12-slim-trixie AS builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 \
@@ -19,8 +19,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app:/app/backend/src \
     APP_ENV=nonprod \
     DATABASE_PATH=/data/posrecon.db INCOMING_DIR=/data/incoming ARCHIVE_DIR=/data/archive \
-    API_HOST=0.0.0.0 API_PORT=8000 \
-    API_APP=backend.api.main:app
+    API_HOST=0.0.0.0 API_PORT=8000
 RUN groupadd --system --gid ${APP_UID} posrecon \
  && useradd --system --uid ${APP_UID} --gid posrecon --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin posrecon \
  && mkdir -p /data /app && chown posrecon:posrecon /data
@@ -38,6 +37,6 @@ EXPOSE 8000
 # Liveness only (no DB access). /readyz is the deploy health gate (deploy/smoke.sh).
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
   CMD python -c "import os,urllib.request as u; u.urlopen('http://127.0.0.1:%s/healthz' % os.environ.get('API_PORT','8000'), timeout=3)"
-# sh -c so API_APP / API_HOST / API_PORT are configurable; exec keeps uvicorn as PID 1.
+# API_HOST / API_PORT come from the environment (Settings); exec form keeps waitress as PID 1.
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-CMD ["sh", "-c", "exec uvicorn \"$API_APP\" --host \"$API_HOST\" --port \"$API_PORT\" --no-server-header"]
+CMD ["python", "-m", "backend.api"]

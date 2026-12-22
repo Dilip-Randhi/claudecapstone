@@ -13,13 +13,14 @@ DATABASE_PATH ?= data/posrecon.db
 
 .PHONY: help setup db-init db-reset api dev fmt lint typecheck boundaries frontend-lint frontend-typecheck frontend-build \
         test test-cov test-unit test-prop test-int scenarios chaos eval-report \
-        validate docs-check hooks-test migrate-check schema-docs security verify demo rollback restore
+        validate docs-check hooks-test migrate-check schema-docs security verify start dataset-list dataset-generate dataset-regenerate rollback restore
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
 # ---------------------------------------------------------------- environment
 setup: ## Install Python (uv) and frontend (npm) deps, create .env from template, install pre-commit
+	uv venv --prompt venv --allow-existing
 	uv sync --all-extras --group dev
 	@test -f .env || cp .env.example .env
 	cd frontend && npm ci
@@ -32,8 +33,8 @@ db-reset: ## Delete the local SQLite database and recreate it (local data only)
 	$(PY) python -c "from pathlib import Path; [p.unlink(missing_ok=True) for s in ('', '-wal', '-shm') for p in [Path('$(DATABASE_PATH)' + s)]]"
 	$(MAKE) db-init
 
-api: ## Run the FastAPI service (pending T18)
-	@echo "api not implemented yet (pending T18)." >&2; exit 1
+api: ## Run the Flask API service (needs DATABASE_PATH; python run.py starts everything)
+	$(PY) python -m backend.api
 
 dev: ## Run the frontend dev server
 	cd frontend && npm run dev
@@ -83,10 +84,10 @@ scenarios: ## Scenario gate S01-S25 (runner is a stub until T09, so the gate is 
 	$(PY) python -m eval.runner
 
 FAULTS  ?= 40
-PROFILE ?= demo
+PROFILE ?= standard
 DAYS    ?= 30
 
-chaos: ## Chaos mix + scorecard; accepted baseline = demo profile, 40 faults (override: make chaos FAULTS=200 PROFILE=eval)
+chaos: ## Chaos mix + scorecard; accepted baseline = standard profile, 40 faults (override: make chaos FAULTS=200 PROFILE=eval)
 	$(PY) python -m eval.chaos --seed $(SEED) --faults $(FAULTS) --profile $(PROFILE) --days $(DAYS)
 
 eval-report: ## Generate docs/evaluation-report.md from real results (pending T24)
@@ -116,9 +117,18 @@ security: ## Local scans: bandit, pip-audit, npm audit, gitleaks, trivy (last tw
 
 verify: lint typecheck test scenarios validate ## Everything a task needs before "done"
 
-# ---------------------------------------------------------------- demo / operations (humans)
-demo: ## Seed the demo profile through the real pipeline, serve API + UI, smoke-check, print URLs (DEMO_ARGS=--no-serve to exit after the check)
-	$(PY) python -m eval.demo $(DEMO_ARGS)
+# ---------------------------------------------------------------- run / operations
+start: ## Single command: ensure the synthetic dataset, start the Flask API and the React frontend (START_ARGS="--days 30 --faults 20")
+	$(PY) python run.py $(START_ARGS)
+
+dataset-list: ## List generated synthetic datasets
+	$(PY) python -m eval.dataset list
+
+dataset-generate: ## Generate a dataset if missing (DATASET_ARGS="--days 90 --faults 60")
+	$(PY) python -m eval.dataset generate $(DATASET_ARGS)
+
+dataset-regenerate: ## Rebuild a dataset even if it exists (DATASET_ARGS="--days 90 --faults 60")
+	$(PY) python -m eval.dataset regenerate $(DATASET_ARGS)
 
 rollback: ## Redeploy a previous image tag on non-prod: make rollback TAG=<sha> (HUMAN ONLY; pending T27)
 	@test -n "$(TAG)" || { echo "usage: make rollback TAG=<git-sha>" >&2; exit 2; }

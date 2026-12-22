@@ -69,7 +69,7 @@ services:
     image: posrecon-pipeline:${TAG:-dev}
     <<: *app-env
     # The ground-truth output goes to container-private /tmp, never to the shared data volume.
-    command: ["posrecon-sim", "generate", "--profile", "${SIM_PROFILE:-demo}", "--seed", "${SIM_SEED:-42}", "--out", "/data/incoming", "--truth-dir", "/tmp/sim-gt"]
+    command: ["posrecon-sim", "generate", "--profile", "${SIM_PROFILE:-standard}", "--seed", "${SIM_SEED:-42}", "--out", "/data/incoming", "--truth-dir", "/tmp/sim-gt"]
     volumes: [ "posrecon_data:/data" ]
     restart: "no"
 

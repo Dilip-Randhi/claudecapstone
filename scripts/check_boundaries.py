@@ -1,7 +1,7 @@
 """Architecture boundary check (pre-commit + CI + Stop hook). Standard library only.
 
 Rules (CLAUDE.md "Architecture boundaries", plan 19.3, ADR-004/006/010):
-  1. backend/src/posrecon never imports fastapi/starlette/dagster/generator/api/orchestration/eval.
+  1. backend/src/posrecon never imports flask/werkzeug/fastapi/starlette/dagster/generator/api/orchestration/eval.
   2. backend/src/ never references the truth/ path (ground truth is evaluator-only).
   3. backend/src/ never reads the clock directly (only posrecon/clock.py may).
   4. backend/src/ has no Decimal and no float-typed money-named identifiers (ADR-004).
@@ -18,7 +18,17 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FORBIDDEN_IMPORTS = {"fastapi", "starlette", "dagster", "generator", "api", "orchestration", "eval"}
+FORBIDDEN_IMPORTS = {
+    "flask",
+    "werkzeug",
+    "fastapi",
+    "starlette",
+    "dagster",
+    "generator",
+    "api",
+    "orchestration",
+    "eval",
+}
 MONEY_NAME = re.compile(
     r"(paise|amount|price|net|sales|returns|discount|cash|card|upi|delta)", re.I
 )

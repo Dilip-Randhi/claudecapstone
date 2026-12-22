@@ -63,7 +63,7 @@ EXPECTED = {
     "MISSING": "Provisional n-1; overdue at cutoff; never FINAL",
     "CONFLICT": "R08, quarantined, original kept", "TRAILER_TAMPER": "Quarantined (R02 or R05/R06)",
     "BAD_HEADER": "File rejected F0x, no rows", "OUT_OF_ORDER": "Both days correct, no restatement",
-    "CASH_MISMATCH": "Quarantined (R06/R07): payments differ from the trailer (demo seed only)",
+    "CASH_MISMATCH": "Quarantined (R06/R07): payments differ from the trailer (generated datasets only)",
 }  # fmt: skip
 LATE_SLOTS = 16  # a LATE file arrives 15 days after its normal slot
 
@@ -110,7 +110,7 @@ class Chaos:
     ) -> None:
         self.profile, self.seed, self.n_faults = profile, seed, n_faults
         self.weights = weights or WEIGHTS  # default keeps the accepted seed-42 baseline identical
-        self.required = required or []  # fault kinds forced to the front (demo seed only)
+        self.required = required or []  # fault kinds forced to the front (generated datasets only)
         self.rng = random.Random(seed)  # noqa: S311  (seeded simulation, not security)
         self.master: Master = build_master(seed, profile)
         self.truth: dict[tuple[str, str, date], TillDayData] = {}
@@ -230,7 +230,7 @@ class Chaos:
             till = tills[self.rng.randrange(len(tills))]
             fault = Fault(kind, store, day, till.till)
             if kind == "TRUNCATED_CLEAN" and len(self.faults) < len(self.required):
-                fault.notes["leave_open"] = True  # demo seed: keep one truncated day open
+                fault.notes["leave_open"] = True  # dataset build: keep one truncated day open
             if kind == "OUT_OF_ORDER":
                 used.add((store, day + timedelta(days=1)))
             self.faults.append(fault)
@@ -285,7 +285,7 @@ class Chaos:
                 self.put(slot + 2, till.name, till.data)  # the complete resend
         elif (
             f.kind == "CASH_MISMATCH"
-        ):  # demo seed only: a payment differs from the till's own totals
+        ):  # generated datasets only: a payment differs from the till's own totals
             skip.add(key)
             self.put(
                 slot,
@@ -509,7 +509,7 @@ class Chaos:
             check()
 
     def deliver_all(self, last_slot: int) -> None:
-        """Deliver slots 0..last_slot (no replay, backfill or verdicts): the demo seed build."""
+        """Deliver slots 0..last_slot (no replay, backfill or verdicts): the dataset build."""
         for slot in range(last_slot + 1):
             self.deliver(slot)
 

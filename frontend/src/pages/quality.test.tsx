@@ -31,16 +31,26 @@ describe("FilterBar", () => {
     expect(within(screen.getByLabelText("Group by")).getAllByRole("option")).toHaveLength(5);
     expect(screen.getByLabelText("Source")).toBeDisabled();
   });
+
+  it("never shows two period presets as selected, and hides windows that equal all data", async () => {
+    renderPage(<FilterBar />);
+    await waitFor(() => expect(within(screen.getByLabelText("From")).getAllByRole("option")).toHaveLength(3));
+    // 3 days of data: "Last 3/7/30 days" all reach back to the first date, so only "All data" is offered.
+    expect(screen.queryByRole("button", { name: /Last \d+ days/ })).toBeNull();
+    const pressed = screen.getAllByRole("button", { pressed: true });
+    expect(pressed.map((b) => b.textContent)).toEqual(["All data"]);
+  });
 });
 
 describe("FinancePage", () => {
   it("shows clean figures, the tender split and the excluded store-days with a link to the issues", async () => {
     renderPage(<FinancePage />);
-    expect(await screen.findByText(/quarantined and not in these totals/)).toBeInTheDocument();
+    expect(await screen.findByText(/store-days held back/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See the issues" })).toHaveAttribute("href", "/quality/anomalies");
     expect(screen.getAllByText("Net sales").length).toBeGreaterThan(0);
-    expect(screen.getByText("Excluded store-days (quarantined)")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /S003 2026-12-02/ })).toBeInTheDocument();
+    expect(screen.getByText("Show store-days")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /S003 2026-/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Cash").length).toBeGreaterThan(0);
   });
 });
 

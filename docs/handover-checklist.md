@@ -25,11 +25,11 @@ Each line says what is needed, then the recommended default. The agent has not g
 
 ## 2. T29 wrap-up checklist
 
-- [ ] Rehearse [demo-script.md](demo-script.md) three times, timed, 12 minutes or less. It is a draft and has never been rehearsed.
-- [ ] Create `docs/deck.pdf` from the 6-slide outline at the bottom of the demo script. It does not exist yet.
-- [x] ~~Record the fallback video~~ **Not planned** (human decision 2026-12-18): no `docs/demo-recording.mp4`; the plan's "recorded fallback" is a stated gap. The fallback is `docs/evaluation-report.md` plus the screenshots below.
-- [ ] Run `make demo` live on a machine that has `make`. The underlying command (`python -m eval.demo --no-serve`) passed here, but this machine has no `make`, and the serve-and-UI path was not run.
-- [ ] Before the demo, regenerate numbers: `python -m eval.report`, and run `cd frontend && npm run e2e`.
+- [ ] Rehearse [stakeholder-walkthrough.md](stakeholder-walkthrough.md) three times, timed, 12 minutes or less. It is a draft and has never been rehearsed.
+- [ ] Create `docs/deck.pdf` from the 6-slide outline (to be written; the outline section was dropped when the script became the walkthrough). It does not exist yet.
+- [x] ~~Record the fallback video~~ **Not planned** (human decision 2026-12-18): no recording; the plan's "recorded fallback" is a stated gap. The fallback is `docs/evaluation-report.md` plus the screenshots below.
+- [ ] Run `python run.py` live (no `make` needed) and walk through the stakeholder walkthrough.
+- [ ] Before the walkthrough, regenerate numbers: `python -m eval.report`, and run `cd frontend && npm run e2e`.
 
 ## 3. Deferred infrastructure and CI
 

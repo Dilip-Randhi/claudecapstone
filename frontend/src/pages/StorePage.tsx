@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
+import { StoreBreadcrumbs } from "../components/Breadcrumbs";
+import { useCarry } from "../state/useCarry";
 import { api } from "../api";
 import { DataTable } from "../components/DataTable";
 import { Money } from "../components/Money";
@@ -10,6 +12,7 @@ import { RestatementsTable } from "./RestatementsTable";
 
 export function StorePage() {
   const { store = "", date = "" } = useParams();
+  const carry = useCarry();
   const q = useQuery({ queryKey: ["store-day", store, date], queryFn: () => api.getStoreDay(store, date) });
   return (
     <QueryBoundary query={q}>
@@ -17,9 +20,7 @@ export function StorePage() {
         const lineage = `/lineage/${d.store_id}/${d.business_date}`;
         return (
           <section>
-            <p>
-              <Link to="/">← Map</Link>
-            </p>
+            <StoreBreadcrumbs store={d.store_id} date={d.business_date} />
             <h1>
               {d.store_id} {d.store_name} · {d.business_date}
             </h1>
@@ -41,7 +42,7 @@ export function StorePage() {
               <dl className="totals">
                 <dt>Net sales</dt>
                 <dd>
-                  <Link to={lineage}>
+                  <Link to={lineage} state={carry}>
                     <Money value={d.current.net_sales} paise={d.current.net_sales_paise} />
                   </Link>{" "}
                   (v{d.current.version}, {d.current.status})
@@ -67,7 +68,7 @@ export function StorePage() {
               {d.tills.map((t) => (
                 <article key={t.till_id} className="card">
                   <h3>
-                    <Link to={`/stores/${d.store_id}/${d.business_date}/tills/${t.till_id}`}>Till {t.till_id}</Link>
+                    <Link to={`/stores/${d.store_id}/${d.business_date}/tills/${t.till_id}`} state={carry}>Till {t.till_id}</Link>
                   </h3>
                   <p>{!t.received ? "○ Not received" : t.reconciled ? "✓ Reconciled" : `✗ Failed ${t.rules_failed.join(", ")}`}</p>
                   <p>
@@ -89,7 +90,7 @@ export function StorePage() {
               rowKey={(v) => v.version}
               empty="No versions published."
               columns={[
-                { key: "v", header: "Version", render: (v) => <Link to={`${lineage}?version=${v.version}`}>v{v.version}</Link> },
+                { key: "v", header: "Version", render: (v) => <Link to={`${lineage}?version=${v.version}`} state={carry}>v{v.version}</Link> },
                 { key: "s", header: "Status", render: (v) => <>{v.status}{v.is_override ? " ⚠ override" : ""}</> },
                 { key: "n", header: "Net", align: "right", render: (v) => <Money value={v.net_sales} paise={v.net_sales_paise} /> },
                 { key: "t", header: "Tills", render: (v) => `${v.tills_reported}/${v.tills_expected}` },

@@ -1,29 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { DataTable } from "../components/DataTable";
-import { Kpi } from "../components/Kpi";
+import { MetricCard, PageHead } from "../components/data/DataViz";
 import { QueryBoundary } from "../components/states";
 import { Tabs } from "../components/Tabs";
 import { useRange } from "../state/useRange";
-import { formatDateTime, formatPct10 } from "../utils/format";
+import { formatPct10 } from "../utils/format";
 
 export function ProfilingPage() {
   const range = useRange();
   const q = useQuery({ queryKey: ["q-profile", range], queryFn: () => api.getQualityProfile(range) });
-  const health = useQuery({ queryKey: ["pipeline-health", range], queryFn: () => api.getPipelineHealth(range) });
   return (
     <section>
-      <h1>Profiling</h1>
+      <PageHead title="Profiling" lead="What the data looks like: field statistics, raw versus published volumes and refused-row codes. File and delivery outcomes are in Ingestion." />
       <QueryBoundary query={q}>
         {(d) => (
           <>
-            <div className="tiles">
-              <Kpi label="Raw records" value={d.rows.records} />
-              <Kpi label="Avg completeness" value={formatPct10(d.completeness_pct10)} tone="good" />
-              <Kpi label="Truncated files" value={`${d.files.truncated} (${formatPct10(d.files.truncated_pct10)})`} tone={d.files.truncated ? "warn" : "good"} />
-              <Kpi label="Replay receipts" value={`${d.receipts.replays} (${formatPct10(d.receipts.replay_pct10)})`} hint="duplicate files ignored" />
-              <Kpi label="Late files" value={`${d.files.late} (${formatPct10(d.files.late_pct10)})`} />
-              <Kpi label="Rejected rows" value={d.rows.rejected_total} />
+            <div className="dv-grid kpis">
+              <MetricCard index={0} label="Raw records" definition="Records (H, L, P and Z lines) read from the files in the range, before any filtering." value={d.rows.records} tone="info" />
+              <MetricCard index={1} label="Completeness" definition="Average share of expected tills that delivered a file per store-day." value={formatPct10(d.completeness_pct10)} tone={d.completeness_pct10 >= 950 ? "good" : "warn"} to="/quality/sources" />
+              <MetricCard index={2} label="Refused rows" definition="Records refused inside accepted files (row errors E01-E07). Details and examples are in Ingestion." value={d.rows.rejected_total} tone={d.rows.rejected_total ? "warn" : "good"} to="/quality/ingestion" />
+              <MetricCard index={3} label="Lines reported vs published" definition="Lines declared by the tills' Z trailers against lines in published store-days; the gap is quarantined or awaiting data." value={`${d.raw_vs_published.published_lines} / ${d.raw_vs_published.till_reported_lines}`} hint="published / reported by tills" />
             </div>
             <Tabs
               label="Profiling sections"
@@ -78,28 +75,6 @@ export function ProfilingPage() {
                         { key: "n", header: "Rows", align: "right", render: (r) => r.n },
                       ]}
                     />
-                  ),
-                },
-                {
-                  id: "runs",
-                  title: "Run History",
-                  content: (
-                    <QueryBoundary query={health}>
-                      {(h) => (
-                        <DataTable
-                          caption="Recent pipeline runs"
-                          rows={h.recent_runs}
-                          rowKey={(r) => r.run_id}
-                          columns={[
-                            { key: "i", header: "Run", render: (r) => `#${r.run_id}` },
-                            { key: "m", header: "Mode", render: (r) => r.mode },
-                            { key: "s", header: "Status", render: (r) => (r.status === "SUCCEEDED" ? "✓ SUCCEEDED" : `✗ ${r.status}`) },
-                            { key: "t", header: "Started", render: (r) => formatDateTime(r.started_at) },
-                            { key: "f", header: "Files new/replay/rejected", render: (r) => `${r.files_new}/${r.files_replayed}/${r.files_rejected}` },
-                          ]}
-                        />
-                      )}
-                    </QueryBoundary>
                   ),
                 },
               ]}

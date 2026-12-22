@@ -1,71 +1,53 @@
 import { useQuery } from "@tanstack/react-query";
-import { NavLink, Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { api } from "../api";
 import { FilterBar } from "../components/FilterBar";
+import { NavTabs } from "../components/NavTabs";
+import { TopBar, type OpsLink } from "../components/TopBar";
 import { useAuth } from "../state/auth";
-
-const FINANCE = [
-  { to: "/finance", label: "Financial Overview", end: true },
-  { to: "/map", label: "Store map" },
-  { to: "/head-office", label: "Head office" },
-];
-const QUALITY = [
-  { to: "/quality", label: "Overview Dashboard", end: true },
-  { to: "/quality/sources", label: "Data Sources" },
-  { to: "/quality/datasets", label: "Datasets" },
-  { to: "/quality/profiling", label: "Profiling" },
-  { to: "/quality/scores", label: "DQ Scores" },
-  { to: "/quality/rules", label: "DQ Rules" },
-  { to: "/quality/monitoring", label: "Monitoring & Trends" },
-  { to: "/quality/anomalies", label: "Anomalies" },
-  { to: "/quality/health", label: "Pipeline Health" },
-];
+import { AREAS, areaOf, isLinkActive } from "./areas";
 
 export function AppLayout() {
   const { user, logout } = useAuth();
+  const { pathname } = useLocation();
   const q = useQuery({ queryKey: ["quarantine", "count"], queryFn: () => api.listQuarantine({ status: "OPEN" }), enabled: user !== null });
   if (!user) return <Navigate to="/login" replace />;
-  const cls = ({ isActive }: { isActive: boolean }) => (isActive ? "active" : undefined);
+
+  const area = areaOf(pathname);
+  const current = AREAS.find((a) => a.id === area);
+  const areaTabs = AREAS.map((a) => ({ to: a.home, label: a.label, active: a.id === area }));
+  const ops: OpsLink[] = [
+    { to: "/quarantine", label: "Quarantine", icon: "queue", active: pathname.startsWith("/quarantine"), badge: q.data?.open_count },
+    { to: "/runs", label: "Runs & backfills", icon: "runs", active: pathname.startsWith("/runs") },
+  ];
   return (
-    <div className="shell">
+    <div className={`shell${current ? " has-sub" : ""}`}>
       <a href="#main" className="skip">
         Skip to content
       </a>
-      <header className="shell-top">
-        <strong>POS Feed Reconciliation</strong>
-        <span className="user">
-          {user.username} ({user.role}){" "}
-          <button type="button" onClick={logout}>
-            Sign out
-          </button>
-        </span>
+      <header className="shell-nav">
+        <TopBar areas={areaTabs} ops={ops} user={user} onLogout={logout} />
+        {current ? (
+          <div className="subnav">
+            <div className="subnav-inner">
+              <NavTabs
+                key={current.id}
+                label={`${current.label} pages`}
+                variant="sub"
+                items={current.links.map((l) => ({ to: l.to, label: l.label, active: isLinkActive(pathname, l) }))}
+              />
+            </div>
+          </div>
+        ) : null}
       </header>
-      <aside className="sidebar">
-        <nav aria-label="Main">
-          <h2 className="nav-group">Financial Dashboard</h2>
-          {FINANCE.map((l) => (
-            <NavLink key={l.to} to={l.to} end={l.end} className={cls}>
-              {l.label}
-            </NavLink>
-          ))}
-          <h2 className="nav-group">Data Quality Dashboard</h2>
-          {QUALITY.map((l) => (
-            <NavLink key={l.to} to={l.to} end={l.end} className={cls}>
-              {l.label}
-            </NavLink>
-          ))}
-          <NavLink to="/quarantine" className={cls}>
-            Quarantine{q.data ? <span className="count" aria-label={`${q.data.open_count} open cases`}>{q.data.open_count}</span> : null}
-          </NavLink>
-          <NavLink to="/runs" className={cls}>
-            Runs &amp; backfills
-          </NavLink>
-        </nav>
-      </aside>
-      <div className="shell-main">
+      <div className="contextbar">
         <FilterBar />
+      </div>
+      <div className="shell-main">
         <main id="main" tabIndex={-1}>
-          <Outlet />
+          <div key={pathname} className="page-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

@@ -71,9 +71,12 @@ export function ReleaseForm({
         {showErr ? `✗ Note must be at least ${MIN_NOTE} characters (${noteLen} so far).` : `${noteLen} / ${MIN_NOTE} characters`}
       </p>
       {action === "OVERRIDE_PUBLISH" ? <p className="warn-text">⚠ Override publishes figures although checks failed. It is audited and badged.</p> : null}
-      <button type="submit" disabled={busy || !action}>
+      <button type="submit" disabled={busy || !action} aria-describedby="release-why">
         {busy ? "Submitting…" : "Release store-day"}
       </button>
+      <span id="release-why" className="field-hint">
+        {!action ? "Choose an action to enable release." : !noteOk ? `Add a note of at least ${MIN_NOTE} characters: it is audited with your name.` : "Ready: this is recorded in the audit log."}
+      </span>
       {error ? <p role="alert" className="error-text">✗ {error}</p> : null}
       {result ? <p role="status" className="ok-text">✓ {result}</p> : null}
     </form>

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function signIn(page: Page, user: string) {
   await page.goto("/login");
   await page.getByLabel("Username").fill(user);
-  await page.getByLabel("Password").fill("e2e-password");
+  await page.getByLabel("Password", { exact: true }).fill("e2e-password");
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
@@ -20,31 +20,36 @@ test("both dashboards load against the real API with no console errors", async (
   const errors = collectErrors(page);
   await signIn(page, "e2e");
 
-  // Financial Dashboard is the landing page: clean figures and the held-back banner.
-  await expect(page.getByRole("heading", { name: "Financial Dashboard" })).toBeVisible();
+  // Overview is the landing page: clean figures and the held-back banner.
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   await expect(page.getByText("Net sales").first()).toBeVisible();
-  await expect(page.getByText(/quarantined and not in these totals|No store-days are held back/)).toBeVisible();
+  await expect(page.getByText(/store-days? held back|No store-days are held back/)).toBeVisible();
 
   // The date filter offers only dates that have data (6 seeded nights).
   const from = page.getByLabel("From");
   await expect(from.locator("option")).toHaveCount(6);
-  await page.getByLabel("Group by").selectOption("week");
+  await page.getByRole("group", { name: "Grain" }).getByRole("button", { name: "Week" }).click();
   await expect(page.getByRole("heading", { name: /Net sales by week/ })).toBeVisible();
 
-  // Data Quality Dashboard pages.
-  await page.getByRole("link", { name: "Overview Dashboard" }).click();
-  await expect(page.getByRole("heading", { name: "Data Quality Overview" })).toBeVisible();
+  // Data Engineering area pages.
+  await page.getByRole("link", { name: "Data Engineering" }).click();
+  await expect(page.getByRole("heading", { name: "Data health" })).toBeVisible();
   await expect(page.getByText("Open anomalies")).toBeVisible();
-  await page.getByRole("link", { name: "DQ Rules" }).click();
+  await page.getByRole("link", { name: "Rules", exact: true }).click();
   await expect(page.getByText(/R08 No open conflicts/)).toBeVisible();
   await page.getByRole("link", { name: "Profiling" }).click();
   await expect(page.getByRole("tab", { name: "Statistical Profile" })).toBeVisible();
-  await page.getByRole("link", { name: "DQ Scores" }).click();
-  await expect(page.getByRole("heading", { name: "DQ Scores" })).toBeVisible();
-  await page.getByRole("link", { name: "Monitoring & Trends" }).click();
-  await expect(page.getByRole("heading", { name: /Monitoring/ })).toBeVisible();
-  await page.getByRole("link", { name: "Pipeline Health" }).click();
+  await page.getByRole("link", { name: "Quality scores" }).click();
+  await expect(page.getByRole("heading", { name: "Quality scores" })).toBeVisible();
+  await page.getByRole("link", { name: "Trends" }).click();
+  await expect(page.getByRole("heading", { name: "Trends" })).toBeVisible();
+  await page.getByRole("link", { name: "Pipeline", exact: true }).click();
   await expect(page.getByText("Run success rate")).toBeVisible();
+  await page.getByRole("link", { name: "Ingestion" }).click();
+  await expect(page.getByRole("heading", { name: "Ingestion" })).toBeVisible();
+  await expect(page.getByText("Replays ignored")).toBeVisible();
+  await page.getByRole("link", { name: "Resilience" }).click();
+  await expect(page.getByRole("heading", { name: "Resilience" })).toBeVisible();
 
   // Anomalies: an open issue links to its store-day.
   await page.getByRole("link", { name: "Anomalies" }).click();
@@ -53,16 +58,24 @@ test("both dashboards load against the real API with no console errors", async (
   await firstId.click();
   await expect(page.getByRole("link", { name: "Open the store-day" })).toBeVisible();
 
-  // Map, a store-day and Head office still work.
-  await page.getByRole("link", { name: "Store map" }).click();
-  await expect(page.getByRole("heading", { name: "Store map" })).toBeVisible();
+  // Stores keeps its place when a store-day is opened and the user comes back; Restatements lists changes.
+  await page.getByRole("link", { name: "Finance" }).click();
+  await page.getByRole("navigation", { name: "Finance pages" }).getByRole("link", { name: "Stores" }).click();
+  await expect(page.getByRole("heading", { name: "Stores" })).toBeVisible();
+  await page.getByRole("button", { name: "Table" }).click();
+  await page.getByRole("button", { name: /^Final/ }).click();
+  const stateUrl = page.url();
   const first = page.getByRole("link", { name: /^S\d+ / }).first();
   await expect(first).toBeVisible();
   await first.click();
   await expect(page).toHaveURL(/\/stores\/S\d+\/\d{4}-\d{2}-\d{2}/);
   await expect(page.locator("main")).toContainText(/FINAL|PROVISIONAL|AWAITING|QUARANTINED/i);
-  await page.getByRole("link", { name: "Head office" }).click();
-  await expect(page.getByRole("heading", { name: /Head office/ })).toBeVisible();
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Stores" }).click();
+  await expect(page).toHaveURL(stateUrl);
+  await expect(page.getByRole("heading", { name: "Stores" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Finance pages" }).getByRole("link", { name: "Restatements" }).click();
+  await expect(page.getByRole("heading", { name: "Restatements" })).toBeVisible();
+  await expect(page.getByText("FINAL days changed")).toBeVisible();
 
   expect(errors, errors.join("\n")).toEqual([]);
 });

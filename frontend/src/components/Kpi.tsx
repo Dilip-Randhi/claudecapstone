@@ -16,7 +16,7 @@ export function ScoreRing({ tenths, label }: { tenths: number; label: string }) 
   const pct = tenths / 10;
   return (
     <div className="ring-wrap">
-      <div className="ring" style={{ background: `conic-gradient(#7c3aed ${pct * 3.6}deg, #e9e5f5 0deg)` }} role="img" aria-label={`${label} ${pct.toFixed(1)} percent`}>
+      <div className="ring" style={{ background: `conic-gradient(var(--brand) ${pct * 3.6}deg, var(--surface-3) 0deg)` }} role="img" aria-label={`${label} ${pct.toFixed(1)} percent`}>
         <div className="ring-inner">{Math.round(pct)}</div>
       </div>
       <div className="kpi-label">{label}</div>

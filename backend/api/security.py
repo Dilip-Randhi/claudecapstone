@@ -5,11 +5,10 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
 
 import bcrypt
 import jwt
-from fastapi import Depends, Request
+from flask import current_app, request
 
 from backend.api.problems import Problem
 from posrecon.config import Settings
@@ -59,11 +58,11 @@ def issue_token(settings: Settings, user: User, now: datetime | None = None) -> 
     return token, int(ttl.total_seconds())
 
 
-def current_user(request: Request) -> User:
+def current_user() -> User:
     header = request.headers.get("authorization", "")
     if not header.lower().startswith("bearer "):
         raise Problem(401, "unauthorized", "missing bearer token")
-    settings: Settings = request.app.state.settings
+    settings: Settings = current_app.extensions["settings"]
     try:
         claims = jwt.decode(
             header[7:], settings.jwt_signing_key.get_secret_value(), algorithms=[ALGORITHM],
@@ -76,12 +75,9 @@ def current_user(request: Request) -> User:
     return User(str(claims["sub"]), str(claims["role"]))
 
 
-def require(role: str):  # type: ignore[no-untyped-def]
-    """Dependency factory: the caller must have at least ``role``."""
-
-    def dep(user: Annotated[User, Depends(current_user)]) -> User:
-        if ROLES.index(user.role) < ROLES.index(role):
-            raise Problem(403, "forbidden", f"{role} role required")
-        return user
-
-    return dep
+def require(role: str) -> User:
+    """The caller must have at least ``role``; returns the authenticated user."""
+    user = current_user()
+    if ROLES.index(user.role) < ROLES.index(role):
+        raise Problem(403, "forbidden", f"{role} role required")
+    return user

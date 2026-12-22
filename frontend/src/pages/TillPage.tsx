@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { StoreBreadcrumbs } from "../components/Breadcrumbs";
 import { api } from "../api";
 import { DataTable } from "../components/DataTable";
 import { FileRows } from "../components/FileRows";
@@ -33,9 +34,7 @@ export function TillPage() {
         ];
         return (
           <section>
-            <p>
-              <Link to={`/stores/${store}/${date}`}>← {store} {date}</Link>
-            </p>
+            <StoreBreadcrumbs store={store} date={date} tail={[{ label: `Till ${till}` }]} />
             <h1>
               Till {d.till_id} · {d.store_id} · {d.business_date}
             </h1>
@@ -90,7 +89,7 @@ export function TillPage() {
               rowKey={(r) => r.rule_code}
               columns={[
                 { key: "c", header: "Rule", render: (r) => `${r.rule_code} ${r.name}` },
-                { key: "p", header: "Result", render: (r) => (r.passed ? "✓ Pass" : "✗ Fail") },
+                { key: "p", header: "Result", render: (r) => (r.passed ? <span className="tone-good">✓ Pass</span> : <span className="tone-bad">✗ Fail</span>) },
                 { key: "e", header: "Expected", align: "right", render: (r) => (r.is_money && r.expected_value !== null ? `${r.expected_value} paise` : ruleValue(r.expected_value)) },
                 { key: "a", header: "Actual", align: "right", render: (r) => (r.is_money && r.actual_value !== null ? `${r.actual_value} paise` : ruleValue(r.actual_value)) },
               ]}

@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "POS Feed Reconciliation Pipeline - C5i Capstone Brief 18"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-# Core library dependencies only. src/posrecon must NOT depend on FastAPI or Dagster (ADR-006).
+# Core library dependencies only. src/posrecon must NOT depend on Flask or Dagster (ADR-006).
 dependencies = [
   "sqlalchemy>=2.0",
   "alembic>=1.13",
@@ -20,7 +20,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-api = ["fastapi>=0.110", "uvicorn[standard]>=0.30", "pyjwt>=2.8", "bcrypt>=4.1"]
+api = [
+    "pyjwt>=2.8",
+    "bcrypt>=4.1",
+    "flask>=3.0",
+    "waitress>=3.0",
+]
 orchestration = ["dagster>=1.8", "dagster-webserver>=1.8"]
 
 [project.scripts]
@@ -55,13 +60,15 @@ extend-exclude = ["db/migrations/versions", "frontend", "docs"]
 select = [
   "E", "F", "W", "I", "B", "UP", "S", "C4", "SIM", "RUF",
   "DTZ",    # naive/now datetime calls: all time comes from posrecon.clock.Clock
-  "TID",    # banned imports: core must not import FastAPI/Dagster/generator
+  "TID",    # banned imports: core must not import Flask/Dagster/generator
   "T20",    # no print() in library code
 ]
 ignore = ["S608", "E501"]  # S608: SQL is in reviewed .sql files with bound params; E501: ruff format owns line length
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"fastapi".msg = "src/posrecon is pure business logic: no FastAPI imports (ADR-006, CLAUDE.md)."
+"flask".msg = "src/posrecon is pure business logic: no Flask imports (ADR-006, ADR-016, CLAUDE.md)."
+"werkzeug".msg = "src/posrecon is pure business logic: no web framework imports."
+"fastapi".msg = "src/posrecon is pure business logic: no web framework imports."
 "starlette".msg = "src/posrecon is pure business logic: no web framework imports."
 "dagster".msg = "src/posrecon is pure business logic: no Dagster imports (ADR-006)."
 "generator".msg = "src/ must never import from generator/ (ground truth separation)."
@@ -75,7 +82,7 @@ ignore = ["S608", "E501"]  # S608: SQL is in reviewed .sql files with bound para
 [tool.ruff.lint.per-file-ignores]
 "backend/tests/**" = ["S101", "S105", "S106", "TID251", "T201"]
 "generator/tests/**" = ["S101", "S105", "S106", "TID251", "T201"]
-# Outside the core library these imports are legitimate (api/ is FastAPI, orchestration/ is Dagster...).
+# Outside the core library these imports are legitimate (api/ is Flask, orchestration/ is Dagster...).
 "backend/api/**" = ["TID251", "T201"]
 "backend/orchestration/**" = ["TID251", "T201"]
 "generator/**" = ["TID251", "T201", "S311", "S101", "DTZ"]

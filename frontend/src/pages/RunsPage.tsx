@@ -3,10 +3,12 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import { ApiError } from "../api/client";
 import { DataTable } from "../components/DataTable";
+import { PageHead } from "../components/data/DataViz";
 import { QueryBoundary } from "../components/states";
 import { useAuth } from "../state/auth";
 import type { BackfillMode } from "../types/api";
 import { formatDateTime } from "../utils/format";
+import { StateChip } from "../components/StatusBadge";
 
 function BackfillForm() {
   const qc = useQueryClient();
@@ -63,7 +65,7 @@ export function RunsPage() {
   const backfills = useQuery({ queryKey: ["backfills"], queryFn: () => api.listBackfills() });
   return (
     <section>
-      <h1>Runs, alerts and backfills</h1>
+      <PageHead title="Runs, alerts and backfills" lead="Every pipeline run is one transaction. Check what each run did, acknowledge alerts, and (admins) re-evaluate a date range." />
       <h2>Run history</h2>
       <QueryBoundary query={runs} isEmpty={(d) => d.items.length === 0} emptyMessage="No runs yet.">
         {(d) => (
@@ -74,7 +76,7 @@ export function RunsPage() {
             columns={[
               { key: "id", header: "Run", render: (r) => `#${r.run_id}` },
               { key: "m", header: "Mode", render: (r) => r.mode },
-              { key: "s", header: "Status", render: (r) => (r.status === "SUCCEEDED" ? "✓ SUCCEEDED" : r.status === "FAILED" ? `✗ FAILED${r.error ? `: ${r.error}` : ""}` : "◐ RUNNING") },
+              { key: "s", header: "Status", render: (r) => (r.status === "SUCCEEDED" ? <StateChip tone="good">SUCCEEDED</StateChip> : r.status === "FAILED" ? <><StateChip tone="bad">FAILED</StateChip>{r.error ? ` ${r.error}` : ""}</> : <StateChip tone="warn">RUNNING</StateChip>) },
               { key: "st", header: "Started", render: (r) => formatDateTime(r.started_at) },
               { key: "du", header: "Seconds", align: "right", render: (r) => r.duration_seconds ?? "-" },
               { key: "f", header: "Files new/replay/rejected", render: (r) => `${r.files_new}/${r.files_replayed}/${r.files_rejected}` },
@@ -91,7 +93,7 @@ export function RunsPage() {
             rows={d.items}
             rowKey={(a) => a.alert_id}
             columns={[
-              { key: "sev", header: "Severity", render: (a) => (a.severity === "HIGH" ? "✗ HIGH" : a.severity === "WARN" ? "⚠ WARN" : "INFO") },
+              { key: "sev", header: "Severity", render: (a) => (a.severity === "HIGH" ? <StateChip tone="bad">HIGH</StateChip> : a.severity === "WARN" ? <StateChip tone="warn" icon="warning">WARN</StateChip> : <StateChip tone="info">INFO</StateChip>) },
               { key: "c", header: "Code", render: (a) => a.code },
               { key: "w", header: "Store-day", render: (a) => (a.store_id ? `${a.store_id} ${a.business_date ?? ""}` : "-") },
               { key: "m", header: "Message", render: (a) => a.message },
@@ -111,7 +113,7 @@ export function RunsPage() {
               { key: "id", header: "Backfill", render: (b) => `#${b.backfill_id}` },
               { key: "r", header: "Range", render: (b) => `${b.from_date} → ${b.to_date}` },
               { key: "m", header: "Mode", render: (b) => b.mode },
-              { key: "s", header: "Status", render: (b) => b.status },
+              { key: "s", header: "Status", render: (b) => (b.status === "DONE" ? <StateChip tone="good">Done</StateChip> : b.status === "FAILED" ? <StateChip tone="bad">Failed</StateChip> : <StateChip tone="warn">{b.status === "RUNNING" ? "Running" : "Pending"}</StateChip>) },
               { key: "p", header: "Checkpoints", render: (b) => <><progress max={b.progress.total} value={b.progress.done} aria-label={`Backfill ${b.backfill_id} progress`} /> {b.progress.done}/{b.progress.total}{b.progress.failed ? ` (✗ ${b.progress.failed} failed)` : ""}</> },
             ]}
           />

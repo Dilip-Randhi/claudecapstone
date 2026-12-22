@@ -1,4 +1,6 @@
+import type { FinanceApi } from "./finance";
 // Hand-written types mirroring docs/api-contract.md. Money is integer paise plus a formatted string.
+import type { IngestionApi } from "./ingestion";
 export type Role = "viewer" | "approver" | "admin";
 export type StoreDayStatus = "AWAITING" | "PROVISIONAL" | "FINAL" | "QUARANTINED";
 export type CaseStatus = "OPEN" | "AUTO_RESOLVED" | "RELEASED";
@@ -53,6 +55,16 @@ export interface StoreNode {
   is_override: boolean;
   net_sales_paise: number | null;
   net_sales: string | null;
+  /** Collected = cash + card + UPI of the published figure (equals net sales); null when nothing is published. */
+  collected_paise: number | null;
+  collected: string | null;
+  cash_paise: number | null;
+  cash: string | null;
+  card_paise: number | null;
+  card: string | null;
+  upi_paise: number | null;
+  upi: string | null;
+  txn_count: number | null;
   tills_expected: number;
   tills_reported: number;
   current_version: number | null;
@@ -462,7 +474,24 @@ export interface ChaosScorecard {
   invariants_passed: number;
   invariants_total: number;
   by_fault: { fault: string; injected: number; handled: number; expected: string; actual: string }[];
-  baseline_naive?: { wrong_published_store_days: number };
+  baseline_naive?: { wrong_published_store_days: number; published_store_days?: number; published_txn_count?: number; truth_txn_count?: number };
+  profile?: string;
+  days?: number;
+  invariant_violations?: string[];
+  metrics?: {
+    clean_store_days?: number;
+    published_store_days?: number;
+    wrong_published_store_days?: number;
+    quarantine_recall_pct?: string;
+    false_quarantine_rate_pct?: string;
+    false_quarantines?: number;
+    lineage_completeness_pct?: string;
+    reconciliation_pass_rate_pct?: string;
+    restatements?: number;
+    restatement_correctness_pct?: string;
+    replay_changed_nothing?: boolean;
+    duplicate_transaction_rate_pct_after_replay?: string;
+  };
 }
 
 export interface QuarantineQuery {
@@ -617,7 +646,7 @@ export interface FinanceOverview {
   restatements: number;
 }
 
-export interface Api {
+export interface Api extends IngestionApi, FinanceApi {
   login(username: string, password: string): Promise<LoginResponse>;
   me(): Promise<User>;
   listStores(date?: string): Promise<StoresResponse>;

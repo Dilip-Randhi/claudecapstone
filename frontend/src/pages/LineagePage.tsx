@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
+import { StoreBreadcrumbs } from "../components/Breadcrumbs";
 import { api } from "../api";
 import { DataTable } from "../components/DataTable";
 import { FileRows } from "../components/FileRows";
@@ -17,9 +18,7 @@ export function LineagePage() {
     <QueryBoundary query={q}>
       {(d) => (
         <section>
-          <p>
-            <Link to={`/stores/${store}/${date}`}>← {store} {date}</Link>
-          </p>
+          <StoreBreadcrumbs store={store} date={date} tail={[{ label: "Lineage" }]} />
           <h1>
             Lineage · {d.store_id} · {d.business_date}
           </h1>

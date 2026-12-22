@@ -13,14 +13,16 @@ function withRole(role: Role | null, ui: React.ReactNode) {
 
 describe("StatusBadge", () => {
   it.each([
-    ["AWAITING", "○", "Awaiting"],
-    ["PROVISIONAL", "◐", "Provisional"],
-    ["FINAL", "✓", "Final"],
-    ["QUARANTINED", "✗", "Quarantined"],
-  ] as const)("pairs colour with icon and text for %s", (status, icon, text) => {
+    ["AWAITING", "Awaiting"],
+    ["PROVISIONAL", "Provisional"],
+    ["FINAL", "Final"],
+    ["QUARANTINED", "Quarantined"],
+  ] as const)("pairs colour with an inline SVG icon and text for %s", (status, text) => {
     render(<StatusBadge status={status} />);
     const el = screen.getByText(new RegExp(text));
-    expect(el.textContent).toContain(icon);
+    expect(el.querySelector("svg")).not.toBeNull();
+    expect(el).toHaveAttribute("data-status", status);
+    expect(el).toHaveClass(`chip-${status.toLowerCase()}`);
   });
 });
 

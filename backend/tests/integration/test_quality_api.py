@@ -11,8 +11,8 @@ from pathlib import Path
 import bcrypt
 import pytest
 
-pytest.importorskip("fastapi")
-from fastapi.testclient import TestClient
+pytest.importorskip("flask")
+from flask.testing import FlaskClient
 
 from backend.api.main import create_app
 from backend.api.quality import bucket_py, bucket_sql, pct10
@@ -24,43 +24,43 @@ def _hash(pw: str) -> str:
 
 
 @pytest.fixture(scope="module")
-def raw(demo_seed_db: Path) -> Iterator[sqlite3.Connection]:
-    conn = sqlite3.connect(f"file:{demo_seed_db.as_posix()}?mode=ro", uri=True)
+def raw(generated_db: Path) -> Iterator[sqlite3.Connection]:
+    conn = sqlite3.connect(f"file:{generated_db.as_posix()}?mode=ro", uri=True)
     yield conn
     conn.close()
 
 
 @pytest.fixture(scope="module")
-def client(demo_seed_db: Path, tmp_path_factory: pytest.TempPathFactory) -> TestClient:
+def client(generated_db: Path, tmp_path_factory: pytest.TempPathFactory) -> FlaskClient:
     db = tmp_path_factory.mktemp("api") / "posrecon.db"
-    shutil.copy(demo_seed_db, db)
+    shutil.copy(generated_db, db)
     users = [{"username": "v", "password_hash": _hash("pw-v"), "role": "viewer"}]
     settings = Settings(
         database_path=db,
         jwt_signing_key="k" * 40,
         api_users=json.dumps(users),  # type: ignore[arg-type]
     )
-    c = TestClient(create_app(settings))
-    token = c.post("/api/v1/auth/login", json={"username": "v", "password": "pw-v"}).json()[
+    c = create_app(settings).test_client()
+    token = c.post("/api/v1/auth/login", json={"username": "v", "password": "pw-v"}).get_json()[
         "access_token"
     ]
-    c.headers["Authorization"] = f"Bearer {token}"
+    c.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {token}"
     return c
 
 
-def get(client: TestClient, path: str) -> dict:  # type: ignore[type-arg]
+def get(client: FlaskClient, path: str) -> dict:  # type: ignore[type-arg]
     r = client.get(f"/api/v1{path}")
-    assert r.status_code == 200, r.text
-    return r.json()  # type: ignore[no-any-return]
+    assert r.status_code == 200, r.get_data(as_text=True)
+    return r.get_json()  # type: ignore[no-any-return]
 
 
-def test_endpoints_need_a_token(client: TestClient) -> None:
-    anon = TestClient(client.app)
+def test_endpoints_need_a_token(client: FlaskClient) -> None:
+    anon = client.application.test_client()
     for path in ("/dates", "/quality/overview", "/finance/overview", "/pipeline/health"):
         assert anon.get(f"/api/v1{path}").status_code == 401
 
 
-def test_dates_equal_the_dates_with_data(client: TestClient, raw: sqlite3.Connection) -> None:
+def test_dates_equal_the_dates_with_data(client: FlaskClient, raw: sqlite3.Connection) -> None:
     expected = [
         r[0]
         for r in raw.execute(
@@ -72,7 +72,7 @@ def test_dates_equal_the_dates_with_data(client: TestClient, raw: sqlite3.Connec
     assert body["min"] == expected[0] and body["max"] == expected[-1]
 
 
-def test_range_before_from_is_a_problem(client: TestClient) -> None:
+def test_range_before_from_is_a_problem(client: FlaskClient) -> None:
     r = client.get("/api/v1/quality/overview?from=2026-12-05&to=2026-12-01")
     assert r.status_code == 422 and r.headers["content-type"].startswith("application/problem+json")
 
@@ -137,7 +137,7 @@ def _clean_net(raw: sqlite3.Connection) -> int:
 
 
 def test_finance_totals_equal_clean_published_only(
-    client: TestClient, raw: sqlite3.Connection
+    client: FlaskClient, raw: sqlite3.Connection
 ) -> None:
     body = get(client, "/finance/overview")
     assert body["totals"]["net_sales_paise"] == _clean_net(raw)
@@ -149,7 +149,7 @@ def test_finance_totals_equal_clean_published_only(
 
 
 def test_excluded_days_are_exactly_the_quarantined_set(
-    client: TestClient, raw: sqlite3.Connection
+    client: FlaskClient, raw: sqlite3.Connection
 ) -> None:
     want = {
         (r[0], r[1])
@@ -164,7 +164,7 @@ def test_excluded_days_are_exactly_the_quarantined_set(
 
 @pytest.mark.parametrize("grain", ["day", "week", "month", "quarter", "year"])
 def test_every_grain_ties_out_to_the_clean_total(
-    client: TestClient, raw: sqlite3.Connection, grain: str
+    client: FlaskClient, raw: sqlite3.Connection, grain: str
 ) -> None:
     fin = get(client, f"/finance/overview?grain={grain}")
     assert sum(t["net_sales_paise"] for t in fin["trend"]) == _clean_net(raw)
@@ -175,7 +175,7 @@ def test_every_grain_ties_out_to_the_clean_total(
     assert sum(d["final_paise"] + d["provisional_paise"] for d in daily["items"]) == _clean_net(raw)
 
 
-def test_store_filter_totals_add_up_to_the_chain(client: TestClient) -> None:
+def test_store_filter_totals_add_up_to_the_chain(client: FlaskClient) -> None:
     chain = get(client, "/finance/overview")["totals"]["net_sales_paise"]
     stores = get(client, "/finance/overview")["ranking"]
     assert sum(s["net_sales_paise"] for s in stores) == chain
@@ -187,7 +187,7 @@ def test_store_filter_totals_add_up_to_the_chain(client: TestClient) -> None:
 
 
 def test_rule_pass_rates_match_an_independent_recompute(
-    client: TestClient, raw: sqlite3.Connection
+    client: FlaskClient, raw: sqlite3.Connection
 ) -> None:
     latest: dict[tuple[str, str, str, str], tuple[int, int]] = {}
     for store, till, day, rule, passed, run in raw.execute(
@@ -205,7 +205,7 @@ def test_rule_pass_rates_match_an_independent_recompute(
 
 
 def test_profile_counts_match_the_landing_tables(
-    client: TestClient, raw: sqlite3.Connection
+    client: FlaskClient, raw: sqlite3.Connection
 ) -> None:
     body = get(client, "/quality/profile")
     n_files = raw.execute(
@@ -224,7 +224,7 @@ def test_profile_counts_match_the_landing_tables(
     assert body["raw_vs_published"]["raw_files"] == n_files
 
 
-def test_open_anomalies_match_open_cases(client: TestClient, raw: sqlite3.Connection) -> None:
+def test_open_anomalies_match_open_cases(client: FlaskClient, raw: sqlite3.Connection) -> None:
     open_cases = raw.execute(
         "SELECT count(*) FROM recon_quarantine_case WHERE status = 'OPEN'"
     ).fetchone()[0]
@@ -236,7 +236,7 @@ def test_open_anomalies_match_open_cases(client: TestClient, raw: sqlite3.Connec
     assert get(client, "/quality/overview")["open_anomalies"] == open_cases
 
 
-def test_scores_are_bounded_and_overall_matches_overview(client: TestClient) -> None:
+def test_scores_are_bounded_and_overall_matches_overview(client: FlaskClient) -> None:
     body = get(client, "/quality/scores")
     assert body["items"]
     for item in body["items"]:
@@ -249,7 +249,7 @@ def test_scores_are_bounded_and_overall_matches_overview(client: TestClient) -> 
 
 
 def test_pipeline_health_runs_match_the_run_table(
-    client: TestClient, raw: sqlite3.Connection
+    client: FlaskClient, raw: sqlite3.Connection
 ) -> None:
     n, ok = raw.execute(
         "SELECT count(*), sum(status = 'SUCCEEDED') FROM ops_pipeline_run"
@@ -259,7 +259,7 @@ def test_pipeline_health_runs_match_the_run_table(
     assert body["arrivals"]["on_time"] + body["arrivals"]["late"] == body["arrivals"]["files"]
 
 
-def test_override_publish_is_never_offered(client: TestClient, raw: sqlite3.Connection) -> None:
+def test_override_publish_is_never_offered(client: FlaskClient, raw: sqlite3.Connection) -> None:
     ids = [
         r[0] for r in raw.execute("SELECT case_id FROM recon_quarantine_case WHERE status = 'OPEN'")
     ]
@@ -270,7 +270,7 @@ def test_override_publish_is_never_offered(client: TestClient, raw: sqlite3.Conn
 
 
 def test_the_raw_landing_data_is_untouched_by_reads(
-    client: TestClient, raw: sqlite3.Connection
+    client: FlaskClient, raw: sqlite3.Connection
 ) -> None:
     before = raw.execute(
         "SELECT count(*), COALESCE(sum(size_bytes), 0) FROM landing_source_file"

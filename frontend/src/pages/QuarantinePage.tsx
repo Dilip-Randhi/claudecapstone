@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { DataTable } from "../components/DataTable";
+import { PageHead } from "../components/data/DataViz";
+import { StateChip } from "../components/StatusBadge";
 import { QueryBoundary } from "../components/states";
 import type { CaseStatus } from "../types/api";
 import { formatAge, formatDateTime } from "../utils/format";
@@ -20,7 +22,7 @@ export function QuarantinePage() {
   });
   return (
     <section>
-      <h1>Quarantine queue</h1>
+      <PageHead title="Quarantine queue" lead="Store-days the pipeline could not prove. They stay out of finance totals until a case is released or resolves itself. Oldest cases first." />
       <div className="toolbar">
         <label>
           Status
@@ -57,10 +59,10 @@ export function QuarantinePage() {
             columns={[
               { key: "id", header: "Case", render: (c) => <Link to={`/quarantine/${c.case_id}`}>#{c.case_id}</Link> },
               { key: "s", header: "Store-day", render: (c) => `${c.store_id} ${c.store_name} · ${c.business_date}` },
-              { key: "r", header: "Reasons", render: (c) => `✗ ${c.reason_codes.join(", ")}` },
-              { key: "a", header: "Age", render: (c) => formatAge(c.age_hours) },
+              { key: "r", header: "Reasons", render: (c) => <span className="ops-chips">{c.reason_codes.map((r) => <span key={r} className="dv-code" title={`Rule ${r}`}>{r}</span>)}</span> },
+              { key: "a", header: "Age", render: (c) => <span className={`age-pill${c.status === "OPEN" && c.age_hours >= 72 ? " is-bad" : c.status === "OPEN" && c.age_hours >= 24 ? " is-warn" : ""}`}>{formatAge(c.age_hours)}</span> },
               { key: "o", header: "Opened", render: (c) => formatDateTime(c.opened_at) },
-              { key: "st", header: "Status", render: (c) => c.status },
+              { key: "st", header: "Status", render: (c) => (c.status === "OPEN" ? <StateChip tone="bad">Open</StateChip> : c.status === "RELEASED" ? <StateChip tone="good">Released</StateChip> : <StateChip tone="info">Auto-resolved</StateChip>) },
             ]}
           />
         )}

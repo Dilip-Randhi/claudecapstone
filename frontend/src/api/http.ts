@@ -1,9 +1,13 @@
 import type { Api } from "../types/api";
 import { request } from "./client";
+import { financeHttp } from "./finance";
+import { ingestionHttp } from "./ingestion";
 
 const enc = encodeURIComponent;
 
 export const httpApi: Api = {
+  ...financeHttp,
+  ...ingestionHttp,
   login: (username, password) => request("/auth/login", { method: "POST", body: { username, password } }),
   me: () => request("/auth/me"),
   listStores: (date) => request("/stores", { query: { date } }),

@@ -4,6 +4,8 @@ export const API_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000/api/v1";
 
 const TOKEN_KEY = "posrecon.token";
+export const SESSION_EXPIRED_EVENT = "posrecon:session-expired";
+export const SESSION_EXPIRED_KEY = "posrecon.expired";
 
 export function getToken(): string | null {
   try {
@@ -93,6 +95,16 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       status: 0,
       detail: "Cannot reach the API. Check that the backend is running.",
     });
+  }
+  if (res.status === 401 && token && !path.startsWith("/auth/login")) {
+    // The access token expired (or the API was restarted with a new key): end the session cleanly.
+    setToken(null);
+    try {
+      sessionStorage.setItem(SESSION_EXPIRED_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
   }
   if (!res.ok) throw new ApiError(await toProblem(res));
   return (await res.json()) as T;

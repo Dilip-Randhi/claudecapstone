@@ -6,7 +6,7 @@ Source: plan §17 (CI/CD, deployment, rollback), §16.2 (secrets), ADR-005 (SQLi
 
 | File | Purpose |
 |---|---|
-| `deploy/Dockerfile.backend` | API image (FastAPI + uvicorn). `API_APP` (default `backend.api.main:app`, created in T18), `API_HOST`, `API_PORT` configurable. |
+| `deploy/Dockerfile.backend` | API image (Flask + waitress, `python -m backend.api`). `API_HOST`, `API_PORT` configurable. |
 | `deploy/Dockerfile.pipeline` | Dagster webserver + daemon, `posrecon` / `posrecon-sim` commands, `alembic`. Override the command for the role (`dagster-daemon run -m ...`, `alembic ... upgrade head`). Dagster code lives in `backend/orchestration` (T14). |
 | `deploy/Dockerfile.frontend`, `deploy/nginx.conf` | Vite build then unprivileged nginx on 8080. Build arg `VITE_API_URL` (default `/api/v1`, same origin behind Caddy). |
 | `deploy/entrypoint.sh` | Maps Docker secret files (`/run/secrets/jwt_signing_key`, `anthropic_api_key`, `alert_webhook_url`) to environment variables, then execs the command. Values are never printed. |
@@ -54,7 +54,7 @@ Fallback chosen by the plan while OD-2 is open: Docker secrets as files in `/opt
 
 ## 6. Blocked items and exact human steps
 
-Blocked on **OD-2** (cloud and secrets manager) and **OD-1** (named owners for the environment and branch protection). Also needs T14 (Dagster module) and T18 (`backend.api.main:app` with `/healthz` and `/readyz`) before the health gate can pass; the API image currently starts and exits with `Could not import module "backend.api.main"`.
+Blocked on **OD-2** (cloud and secrets manager) and **OD-1** (named owners for the environment and branch protection). Also needs T14 (Dagster module) and T18 (`backend.api.main:app` with `/healthz` and `/readyz`) before the health gate can pass; the API image runs `python -m backend.api` (waitress).
 
 1. **Decide OD-2** and record it in `docs/open-decisions.md`.
 2. **Provision the VM** (4 vCPU / 16 GB, Linux): install Docker Engine with the compose plugin; create a non-root deploy user in the `docker` group; open inbound 22 (restrict to your IP or the runner strategy) and 443 only; DNS name for `POSRECON_HOST`.

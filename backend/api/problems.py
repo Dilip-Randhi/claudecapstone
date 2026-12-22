@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
-from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from starlette.exceptions import HTTPException as StarletteHTTPException
+from flask import Flask, Response, request
+from pydantic import ValidationError
+from werkzeug.exceptions import HTTPException
 
 BASE = "https://posrecon.example/problems/"
 TITLES = {
@@ -36,36 +36,34 @@ class Problem(Exception):
         self.status, self.slug, self.detail, self.errors = status, slug, detail, errors
 
 
-def _response(
-    request: Request, status: int, slug: str, detail: str, errors: Any = None
-) -> JSONResponse:
+def _response(status: int, slug: str, detail: str, errors: Any = None) -> Response:
     body: dict[str, Any] = {
         "type": BASE + slug, "title": TITLES.get(slug, slug), "status": status, "detail": detail,
-        "instance": request.url.path,
+        "instance": request.path,
     }  # fmt: skip
     if errors:
         body["errors"] = errors
-    return JSONResponse(body, status_code=status, media_type="application/problem+json")
+    return Response(json.dumps(body), status=status, mimetype="application/problem+json")
 
 
-def install(app: FastAPI) -> None:
-    @app.exception_handler(Problem)
-    async def _problem(request: Request, exc: Problem) -> JSONResponse:
-        return _response(request, exc.status, exc.slug, exc.detail, exc.errors)
+def validation_errors(exc: ValidationError) -> list[dict[str, str]]:
+    """Pydantic errors as ``[{field, message}]`` (``field`` is the dotted path inside the body or query)."""
+    return [
+        {"field": ".".join(str(p) for p in e["loc"]), "message": str(e["msg"])}
+        for e in exc.errors()
+    ]
 
-    @app.exception_handler(RequestValidationError)
-    async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
-        errors = [
-            {"field": ".".join(str(p) for p in e["loc"][1:]), "message": str(e["msg"])}
-            for e in exc.errors()
-        ]
-        return _response(request, 422, "validation", "request validation failed", errors)
 
-    @app.exception_handler(StarletteHTTPException)
-    async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        return _response(
-            request,
-            exc.status_code,
-            _BY_STATUS.get(exc.status_code, "unavailable"),
-            str(exc.detail),
-        )
+def install(app: Flask) -> None:
+    @app.errorhandler(Problem)
+    def _problem(exc: Problem) -> Response:
+        return _response(exc.status, exc.slug, exc.detail, exc.errors)
+
+    @app.errorhandler(ValidationError)
+    def _invalid(exc: ValidationError) -> Response:
+        return _response(422, "validation", "request validation failed", validation_errors(exc))
+
+    @app.errorhandler(HTTPException)
+    def _http(exc: HTTPException) -> Response:
+        status = exc.code or 500
+        return _response(status, _BY_STATUS.get(status, "unavailable"), exc.description or exc.name)

@@ -162,7 +162,7 @@ MAKE_TARGETS = [
     "chaos",
     "eval-report",
     "validate",
-    "demo",
+    "start",
     "rollback",
     "verify",
     "security",

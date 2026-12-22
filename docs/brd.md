@@ -142,7 +142,7 @@ Synthetic till-file generator; incremental ingestion with file registry; composi
 - Real POS integration, streaming ingestion (Kafka etc.) and real-time figures. Daily reconciliation is a batch problem.
 - Delta Lake / Iceberg time travel. Versioned publication in the database (originally PostgreSQL, now SQLite per ADR-005) already provides history.
 - Fraud or shrinkage detection, and cash-count reconciliation (beyond the stretch goal).
-- Enterprise SSO. Demo-grade authentication with roles is enough.
+- Enterprise SSO. Local JWT authentication with roles is enough.
 - Production deployment. We deploy to non-production only, as the program requires.
 
 ## 5. Functional requirements and acceptance criteria
@@ -276,7 +276,7 @@ Scenarios: S08
 | Freshness | p95 of (last file arrival → publication) ≤ 10 min. ≥ 99% of store-days whose files arrived by 0200 IST are published by 0600 IST. |
 | Throughput | Ingest a full night (160 files, 50k lines) in ≤ 5 min on the non-prod VM. |
 | API latency | p95 ≤ 300 ms for map and store-day endpoints at 20 concurrent users. |
-| Reproducibility | Clean clone → `make demo` → working system in ≤ 10 min. Same seed gives identical data and identical scorecard. |
+| Reproducibility | Clean clone → `python run.py` → working system in ≤ 10 min. Same seed gives identical data and identical scorecard. |
 | Auditability | Every state transition, restatement, release and override is stored with actor, time and reason. Published versions are never updated in place except for setting `superseded_at`. |
 | Security | Scans clear or risk-accepted. Secrets only in a secrets manager or untracked env. Least-privilege DB roles. The Claude API key is never in agent context (design §16). |
 | Operability | `/healthz` and `/readyz`, structured JSON logs, run metrics, runbook, rollback in ≤ 5 min. |
@@ -289,7 +289,7 @@ Note: the "≤"/"≥" symbols above were dropped by PDF text extraction and rest
 - Legitimate corrections need a human ([ADR-003](adr/003-conflict-quarantine.md)). We accept that cost for safety and measure the case volume.
 - Synthetic data only. Real POS exports will need a per-vendor adapter onto our canonical format.
 - Single region and single timezone (IST) assumed. Multi-timezone business dates are future scope.
-- Demo-grade auth; one non-prod VM; no HA. The explainer can be wrong. It is advisory and grounded, but not authoritative.
+- Local JWT auth; one non-prod VM; no HA. The explainer can be wrong. It is advisory and grounded, but not authoritative.
 
 ## 8. What the system deliberately refuses to do
 

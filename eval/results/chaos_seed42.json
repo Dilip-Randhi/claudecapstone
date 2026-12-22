@@ -99,7 +99,7 @@
     "restatements": 5,
     "wrong_published_store_days": 0
   },
-  "profile": "demo",
+  "profile": "standard",
   "seed": 42,
   "timings": {
     "backfill_reingest_30d_s": 305.14,

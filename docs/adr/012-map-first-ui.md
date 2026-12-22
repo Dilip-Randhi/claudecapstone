@@ -14,7 +14,7 @@ The map is the home screen; each store is a node coloured by its state for the s
 
 Map-first UI with a bundled offline basemap.
 
-Status at a glance is the operational need. Bundling the basemap removes the tile-server dependency during the live demo.
+Status at a glance is the operational need. Bundling the basemap removes the tile-server dependency during live presentations.
 
 ## Alternatives considered (rejected)
 
@@ -22,7 +22,7 @@ Not specified in plan v1.0 beyond the tile-server dependency noted above. (OpenS
 
 ## Consequences
 
-- Bundled India GeoJSON outline; demo works offline.
+- Bundled India GeoJSON outline; the application works offline.
 - UI time-boxed to 20% of effort (§22.1); the UI only displays what the API returns and calculates no figures.
 
 ## Related

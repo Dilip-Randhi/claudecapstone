@@ -4,6 +4,7 @@ import { api } from "../api";
 import { DataTable } from "../components/DataTable";
 import { Money } from "../components/Money";
 import { ReleaseForm } from "../components/ReleaseForm";
+import { StateChip } from "../components/StatusBadge";
 import { ErrorState, QueryBoundary } from "../components/states";
 import type { Explanation, ExplainDepth } from "../types/api";
 import { formatAge, formatDateTime } from "../utils/format";
@@ -23,7 +24,14 @@ export function ExplanationPanel({ caseId, initial }: { caseId: number; initial:
           Explain in depth
         </button>
       </div>
-      {m.isPending ? <p role="status">⏳ Generating explanation…</p> : null}
+      {m.isPending ? (
+        <div role="status" className="dv-panel dv-explain-skel" aria-live="polite">
+          <span>Generating explanation…</span>
+          <div className="skeleton" style={{ width: "90%" }} />
+          <div className="skeleton" style={{ width: "75%" }} />
+          <div className="skeleton" style={{ width: "60%" }} />
+        </div>
+      ) : null}
       {m.error ? <ErrorState error={m.error} /> : null}
       {ex ? (
         <article className="card">
@@ -63,7 +71,15 @@ export function CasePage() {
             Case #{c.case_id} · {c.store_id} {c.store_name} · {c.business_date}
           </h1>
           <p>
-            ✗ {c.reason_codes.join(", ")} · {c.status} · open {formatAge(c.age_hours)} (since {formatDateTime(c.opened_at)}) ·{" "}
+            <span className="ops-chips">
+              {c.reason_codes.map((r) => (
+                <span key={r} className="dv-code" title={`Rule ${r}`}>
+                  {r}
+                </span>
+              ))}
+            </span>{" "}
+            {c.status === "OPEN" ? <StateChip tone="bad">Open</StateChip> : <StateChip tone="good">{c.status === "RELEASED" ? "Released" : "Auto-resolved"}</StateChip>}{" "}
+            <span className={`age-pill${c.status === "OPEN" && c.age_hours >= 72 ? " is-bad" : c.status === "OPEN" && c.age_hours >= 24 ? " is-warn" : ""}`}>open {formatAge(c.age_hours)}</span> since {formatDateTime(c.opened_at)} ·{" "}
             <Link to={`/stores/${c.store_id}/${c.business_date}`}>Open store-day</Link> · <Link to={`/lineage/${c.store_id}/${c.business_date}`}>Lineage</Link>
           </p>
           {c.last_published ? (

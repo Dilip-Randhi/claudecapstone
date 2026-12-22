@@ -3,14 +3,26 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { DataTable } from "../components/DataTable";
-import { Kpi } from "../components/Kpi";
+import { MetricCard, PageHead } from "../components/data/DataViz";
+import { StateChip } from "../components/StatusBadge";
 import { QueryBoundary } from "../components/states";
 import { useRange } from "../state/useRange";
 import type { Anomaly, AnomalyKind } from "../types/api";
 import { formatDateTime } from "../utils/format";
 
 const KINDS: AnomalyKind[] = ["FINANCIAL_MISMATCH", "DUPLICATE_CONFLICT", "TRUNCATED", "COUNT_MISMATCH", "REJECTED_FILE", "OVERDUE"];
-const SEV = { HIGH: "✗ High", MEDIUM: "⚠ Medium", LOW: "ℹ Low" } as const;
+const KIND_LABEL: Record<AnomalyKind, string> = {
+  FINANCIAL_MISMATCH: "Financial mismatch",
+  DUPLICATE_CONFLICT: "Duplicate conflict",
+  TRUNCATED: "Truncated file",
+  COUNT_MISMATCH: "Count mismatch",
+  REJECTED_FILE: "Rejected file",
+  OVERDUE: "Overdue till",
+};
+const SEV = { HIGH: "High", MEDIUM: "Medium", LOW: "Low" } as const;
+function SevChip({ s }: { s: keyof typeof SEV }) {
+  return <StateChip tone={s === "HIGH" ? "bad" : s === "MEDIUM" ? "warn" : "info"}>{SEV[s]}</StateChip>;
+}
 
 export function AnomaliesPage() {
   const range = useRange();
@@ -23,7 +35,7 @@ export function AnomaliesPage() {
   });
   return (
     <section>
-      <h1>Anomalies</h1>
+      <PageHead title="Anomalies" lead="Everything the pipeline could not prove: quarantined store-days, rejected files and overdue tills. Open one to see the evidence and release it." />
       <div className="toolbar">
         <label>
           Status
@@ -39,7 +51,7 @@ export function AnomaliesPage() {
             <option value="">All types</option>
             {KINDS.map((k) => (
               <option key={k} value={k}>
-                {k}
+                {KIND_LABEL[k]}
               </option>
             ))}
           </select>
@@ -48,10 +60,10 @@ export function AnomaliesPage() {
       <QueryBoundary query={q}>
         {(d) => (
           <>
-            <div className="tiles">
-              <Kpi label="Total anomalies" value={d.counts.total} />
-              <Kpi label="Critical (open)" value={d.counts.critical} tone={d.counts.critical ? "bad" : "good"} />
-              <Kpi label="Open issues" value={d.counts.open} tone={d.counts.open ? "warn" : "good"} />
+            <div className="dv-grid kpis">
+              <MetricCard index={0} label="Total anomalies" definition="All issues detected in the range, open or resolved." value={d.counts.total} tone="info" />
+              <MetricCard index={1} label="Critical (open)" definition="Open issues of high severity: financial mismatch or key conflict. They block publication of the store-day." value={d.counts.critical} tone={d.counts.critical ? "bad" : "good"} status={d.counts.critical ? { tone: "bad", text: "Needs review" } : { tone: "good", text: "None" }} to="/quarantine" />
+              <MetricCard index={2} label="Open issues" definition="Issues not yet resolved or released." value={d.counts.open} tone={d.counts.open ? "warn" : "good"} />
             </div>
             <div className="split">
               <DataTable
@@ -69,20 +81,20 @@ export function AnomaliesPage() {
                       </button>
                     ),
                   },
-                  { key: "k", header: "Type", render: (r) => r.kind },
+                  { key: "k", header: "Type", render: (r) => KIND_LABEL[r.kind] },
                   { key: "s", header: "Store-day", render: (r) => (r.store_id ? `${r.store_id} ${r.business_date ?? ""}` : "-") },
-                  { key: "v", header: "Severity", render: (r) => SEV[r.severity] },
-                  { key: "st", header: "Status", render: (r) => (r.status === "OPEN" ? "⚠ Open" : "✓ Resolved") },
+                  { key: "v", header: "Severity", render: (r) => <SevChip s={r.severity} /> },
+                  { key: "st", header: "Status", render: (r) => (r.status === "OPEN" ? <StateChip tone="warn">Open</StateChip> : <StateChip tone="good">Resolved</StateChip>) },
                 ]}
               />
-              <aside className="side" aria-label="Anomaly detail">
+              <aside className="side dv-inspector" aria-label="Anomaly detail">
                 {selected ? (
                   <>
                     <h2>{selected.id}</h2>
                     <p>
-                      <strong>{selected.kind}</strong> · {SEV[selected.severity]} · {selected.status}
+                      <strong>{KIND_LABEL[selected.kind]}</strong> · <SevChip s={selected.severity} /> {selected.status === "OPEN" ? "Open" : "Resolved"}
                     </p>
-                    <p>Reasons: {selected.reasons.join(", ")}</p>
+                    <p>Reasons: <span className="ops-chips">{selected.reasons.map((r) => <span key={r} className="dv-code">{r}</span>)}</span></p>
                     <p>Detected {formatDateTime(selected.detected_at)}</p>
                     {selected.store_id && selected.business_date ? (
                       <p>

@@ -29,11 +29,11 @@ Legend: DONE = implemented and verified by executed tests; PARTIAL; MISSING; CHA
 | T15 release (ACCEPT_INCOMING lines, KEEP_EXISTING) | PARTIAL | `recon/release.py`; S25 provable parts PASS, 1 assertion PENDING; OVERRIDE_PUBLISH and PAYMENT/TRAILER accept REFUSED per ADR-014 (ACCEPTED: override deferred to v2; no payment/trailer history); the pipeline role cannot write `audit_*`, so the API role writes the audit row at submission (`submit_release`); the API endpoint itself is T18 |
 | T16 backfill REPUBLISH / REINGEST, checkpoints, resume | DONE | `backfill/`; S23, S24 PASS; sequential (no N=4 parallelism); CLI `posrecon backfill`; REINGEST of an unchanged archive proven by a runner test, no parser-fix scenario |
 | T14 Dagster | PARTIAL | `backend/orchestration/definitions.py` loads and its jobs, sensors and the 6 blocking checks execute in tests; FRESHNESS_BREACH wired (`ops/freshness.py`); daemon / UI never started, export asset is a placeholder |
-| T18 FastAPI | PARTIAL | see task-plan; all contract endpoints incl. tills, sales/daily, as_of, freshness metrics, quarantine filters (`/chaos/latest` returns 404); users come from `API_USERS` (no user table, no migration); NOT run under uvicorn / Docker |
+| T18 Flask | PARTIAL | see task-plan; all contract endpoints incl. tills, sales/daily, as_of, freshness metrics, quarantine filters (`/chaos/latest` returns 404); users come from `API_USERS` (no user table, no migration); NOT run under uvicorn / Docker |
 | Scenarios S05, S06, S11, S12, S14-S16, S26-S28 | DONE | recon assertions wired; S26-S28 are extra scenarios for R03, R04, R06 (`EXTRA_SCENARIO_IDS`, optional for the 25-file gate). Full run: 27 pass, 1 pending (S25), 0 fail |
 | T22 explainer endpoint + cache (T22b) | DONE | `backend/api/explainer_store.py`, `explain` endpoint, budget, fallback; API + explainer unit tests pass | rejected-response spend not counted; live Claude API not exercised |
 | T19-T21 web UI (map, store/till/lineage, quarantine/case/release, head office, runs, login) | DONE against the mock layer only | `frontend/`: 32 vitest tests, lint, typecheck, build and npm audit pass with `VITE_USE_MOCKS=true`. Integration with the real API is PENDING T18: the contract is `docs/api-contract.md`. No Playwright smoke yet; no browser run of the map was done (Leaflet is stubbed in tests) |
-| T23 chaos + naive baseline | DONE (accepted baseline) | demo profile, 40 faults, seed 42: 40/40 handled, wrong_published 0, naive wrong 27; accepted as the capstone baseline by human decision 2026-12-18; 200-fault / 30-day run DEFERRED to non-prod CI (fixed ingest/replay cost) | CI chaos gate not wired |
+| T23 chaos + naive baseline | DONE (accepted baseline) | standard profile, 40 faults, seed 42: 40/40 handled, wrong_published 0, naive wrong 27; accepted as the capstone baseline by human decision 2026-12-18; 200-fault / 30-day run DEFERRED to non-prod CI (fixed ingest/replay cost) | CI chaos gate not wired |
 | T21 Playwright smoke | DONE (smoke only) | `frontend/e2e/`, real API, 0 console errors, 1 passed | not in CI; release/case flow not covered |
 | T24 report generator | PARTIAL | `docs/evaluation-report.md` generated from real output | blocked-merge demo not done |
 | T25 load/freshness | DONE (measured) | freshness 42.2 s batch; API p95 1426 ms before pooled read-only GETs; 375 ms then 198.5 ms on identical code (2x run variance), 0 errors | repeat on non-prod VM |
@@ -64,12 +64,13 @@ Legend: DONE = implemented and verified by executed tests; PARTIAL; MISSING; CHA
 | Finding | `python:3.12-slim-bookworm` (SQLite 3.40.1) cannot run migration 0001 (`unsafe use of json_valid()`); images use trixie (3.46.1); ADR-005 minimum version (3.35) needs correcting |
 | T28 runbook | PARTIAL | runbook section 9 and `docs/deployment.md` updated; README and one-page summary not part of this change |
 
-## Data quality layer (two dashboards), 2026-12
+## Application layer (Finance and Data Engineering areas), 2026-12
 | Item | Status | Evidence |
 |---|---|---|
-| 90-day demo seed (`python -m eval.demo`, cached; late, duplicate, truncated, cash-mismatch faults) | DONE | `test_demo_seed.py` 4 passed; first build ~31 min, then cached |
+| Dataset manager and single startup command (`python run.py`, `python -m eval.dataset`; cached datasets with late, duplicate, truncated, cash-mismatch faults) | DONE | `test_dataset.py`; first 90-day build is slow, then cached |
 | Read-only quality API (`/dates`, `/quality/*`, `/pipeline/health`, `/finance/overview`, `grain` on `/sales/daily`) | DONE | `test_quality_api.py`; p95 under 110 ms |
-| Financial Dashboard (clean `publish_*` only) and Data Quality Dashboard (9 pages) | DONE | vitest 43 passed; Playwright 2 passed, 0 console errors |
+| Flask API (ADR-016): `/finance/dashboard`, `/finance/restatements`, `/finance/as-of`, `/ingestion/*`, `/quality/summary`, `/quality/rules/matrix`, richer `/stores` | DONE | integration tests for finance, ingestion, quality and API pass |
+| Finance area (Overview, Stores with map and table, Restatements) and Data Engineering area (Health, Ingestion, Sources, Datasets, Profiling, Quality scores, Rules, Trends, Anomalies, Pipeline, Resilience); Operations (Quarantine, Runs); animated sign-in; session-expiry handling | DONE | vitest 71 passed; Playwright 2 passed against the real API |
 | ADR-015 score definitions | PROPOSED | awaiting human approval of the formulas |
 | `OVERRIDE_PUBLISH` no longer offered | DONE | ADR-014; S25 stays PENDING |
 See [verification-matrix.md](verification-matrix.md). Existing `/stores`, `/lineage`, `/quarantine`, `/runs` routes were kept.

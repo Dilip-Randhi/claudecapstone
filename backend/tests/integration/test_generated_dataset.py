@@ -1,4 +1,4 @@
-"""P1: the demo seed (eval.demo.build_seed) injects every fault class through the real pipeline and keeps the rules."""
+"""P1: the generated dataset (eval.dataset.build_seed) injects every fault class through the real pipeline and keeps the rules."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ import pytest
 
 
 @pytest.fixture(scope="module")
-def seeded(demo_seed_db: Path) -> Iterator[sqlite3.Connection]:
-    conn = sqlite3.connect(f"file:{demo_seed_db.as_posix()}?mode=ro", uri=True)
+def seeded(generated_db: Path) -> Iterator[sqlite3.Connection]:
+    conn = sqlite3.connect(f"file:{generated_db.as_posix()}?mode=ro", uri=True)
     yield conn
     conn.close()
 

@@ -68,6 +68,10 @@ Create the new key, write it to the `anthropic_api_key` Docker secret file on th
 - **Migration safety:** back up first; migrations run in one transaction (transactional DDL), so a failure leaves the previous schema intact. Rollback = restore the backup or `alembic downgrade -1` on a copy; expand-only keeps the previous release compatible.
 - **Locked database:** writers queue up to `SQLITE_BUSY_TIMEOUT_MS`; `DatabaseBusyError` means another long write holds the lock; check for stuck runs.
 
-## Demo seed
-`python -m eval.demo [--days 90] [--faults N] [--rebuild] [--no-serve]`. Seed cached in `data/demo/seed-*.db` (window ends 17 days before today, fixed at 2026-12-05).
-The demo loop runs release commands every 2 s. Never print credentials.
+## Starting the application and managing datasets
+Single command: `python run.py` (or `make start`). It loads `.env`, picks the dataset (explicit `--days/--faults`, else the active one, else 90 nights), builds it only if it does not exist, starts the Flask API (`python -m backend.api`, waitress) and the React frontend (Vite), and opens the browser. Ctrl+C stops both.
+- Datasets: `data/datasets/<profile>-<days>d-<faults>f-seed<seed>-<last night>/` with `dataset.db` (pristine, never modified), `files/` (raw till files by sha256), `manifest.json`, and `working.db` (the database actually served).
+- Restart reuses everything. Releases and backfills made in the UI persist in `working.db`; `python run.py --reset-data` restores the pristine snapshot.
+- Independent generation: `python -m eval.dataset generate|regenerate|list|use`. `generate` never overwrites; `regenerate` (or `run.py --rebuild`) replaces the dataset and its working copy. Different `--days/--faults/--seed` create a new dataset and keep the others.
+- The last night is fixed at 2026-12-05 (never later than today minus 17 days), so a cached dataset stays valid.
+- Ports: `API_PORT` (default 8000) and `UI_PORT` (default 5173). The launcher also runs release and backfill commands every 2 s (stand-in for the Dagster command sensor). The single local account `admin` takes its password from `APP_PASSWORD`; never print credentials.

@@ -29,11 +29,11 @@ restatement, quarantine case, paise, lineage. Use these words in code, docs and 
 ## Architecture and boundaries (docs/design.md, ADR-005/006/010)
 ```
 generator/ (posrecon-sim) -> data/incoming -> Dagster (sensor, jobs) -> backend/src/posrecon (core) -> SQLite (WAL)
-                       FastAPI backend/api/ <- reads / writes commands only <- React frontend/ ; api -> Claude API (evidence only)
+                       Flask backend/api/ <- reads / writes commands only <- React frontend/ ; api -> Claude API (evidence only)
 ```
 | Component | Responsibility | Must never |
 |---|---|---|
-| `backend/src/posrecon/` | ALL business logic: parse, merge, conflicts, rules R01-R08, state machine, publish, lineage, backfill, release, explainer logic | import FastAPI/Dagster/generator; read the clock; touch `truth/` |
+| `backend/src/posrecon/` | ALL business logic: parse, merge, conflicts, rules R01-R08, state machine, publish, lineage, backfill, release, explainer logic | import Flask/Dagster/generator; read the clock; touch `truth/` |
 | `backend/orchestration/` | Dagster sensor, jobs, schedule, asset checks only | contain business logic or business SQL |
 | `backend/api/` | Read API (`/api/v1`), commands (release, backfill), auth/roles, explainer, health | write landing/core/recon/publish |
 | `frontend/` | Display what the API returns | compute figures |
@@ -48,14 +48,14 @@ Enforced by ruff `TID251`, `scripts/check_boundaries.py`, pre-commit and CI.
 
 ## Technology stack
 Python 3.12 (`uv`, lockfile with hashes), SQL; **SQLite >= 3.35 in WAL mode** (approved change to ADR-005); Alembic; SQLAlchemy Core + SQL files
-(no ORM on the hot path); Dagster; FastAPI + Pydantic v2 + uvicorn; React + TypeScript + Vite, react-leaflet, Recharts, TanStack
+(no ORM on the hot path); Dagster; Flask + Pydantic v2 + waitress (ADR-016); React + TypeScript + Vite, react-leaflet, Recharts, TanStack
 Query; Anthropic Messages API (`claude-haiku-5-5` quick, `claude-sonnet-5-5` deep, configurable); pytest, Hypothesis, real SQLite files
 for integration, Playwright UI smoke; ruff, strict mypy on `src/posrecon`, eslint, bandit, pip-audit, npm audit, gitleaks, trivy;
 Docker, Compose, GitHub Actions, GHCR, Caddy. Do not add frameworks or tools beyond this list without an ADR.
 
 ## Repository layout (plan 19.1)
 `backend/` (`src/posrecon/` core: clock, config, money, db/, ingest/, merge/, recon/, publish/, backfill/, ops/, explainer/, cli.py; `api/`; `orchestration/`; `tests/` unit, integration, property, hooks) ·
-`frontend/` (React/Vite/TS) · `generator/` (+ `tests/`) · `eval/` (scenarios/*.yaml, runner, chaos, baseline_naive, report) ·
+`run.py` (single startup command: dataset, Flask API, Vite; ADR-017) · `frontend/` (React/Vite/TS) · `generator/` (+ `tests/`) · `eval/` (scenarios/*.yaml, runner, chaos, baseline_naive, report, dataset manager) ·
 `db/migrations/` (Alembic, SQL in `db/migrations/sql/`) · `deploy/` · `scripts/` · `docs/` (+ `docs/adr/`, `docs/reference/`) ·
 `.claude/` (settings.json, hooks/, skills/, commands/) · `.github/workflows/` (ci, security, deploy).
 
@@ -116,5 +116,5 @@ Keep `docs/` in step with code in the same PR: `design.md` for behaviour, an ADR
 
 ## Common commands
 `make setup` · `make db-init` / `make db-reset` · `make fmt lint typecheck` · `make test` (unit+property) / `make test-int` · `make scenarios` ·
-`make chaos SEED=42` · `make eval-report` · `make validate` · `make verify` · `make demo` · `make rollback TAG=<sha>` (human only).
-Status: foundation + T03 (database) + T05 (generator) done; see `docs/task-plan.md` and `docs/implementation-status.md`.
+`make chaos SEED=42` · `make eval-report` · `make validate` · `make verify` · `make start` (= `python run.py`, ADR-017) · `make dataset-generate|dataset-regenerate|dataset-list` · `make rollback TAG=<sha>` (human only).
+Status: foundation, database, generator, core pipeline, Flask API, React UI and dataset manager are implemented; see `docs/task-plan.md` and `docs/implementation-status.md`. Virtual environment prompt is `(venv)` (`.venv`, created by `make setup`).

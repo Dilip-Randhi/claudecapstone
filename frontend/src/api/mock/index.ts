@@ -25,6 +25,8 @@ import {
   mockFileRows,
   mockStoreNodes,
 } from "./data";
+import { mockIngestion } from "./ingestion";
+import { mockFinance } from "./finance";
 import { mockQuality } from "./quality";
 
 const PAGE = 20;
@@ -92,12 +94,14 @@ function sumDay(date: string, region: string | undefined, asOf: string | undefin
 }
 
 export const mockApi: Api = {
+  ...mockFinance,
   ...mockQuality,
+  ...mockIngestion,
   async login(username, password) {
     if (!username || !password) {
       throw new ApiError({ type: "unauthorized", title: "Unauthorized", status: 401, detail: "Invalid credentials" });
     }
-    const role: Role = username.includes("admin") ? "admin" : username.includes("approver") ? "approver" : "viewer";
+    const role: Role = username.includes("viewer") ? "viewer" : username.includes("approver") ? "approver" : "admin";
     return { access_token: `mock.${username}.${role}`, token_type: "bearer", expires_in: 3600, user: { username, role } };
   },
   async me() {

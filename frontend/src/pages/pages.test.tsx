@@ -4,12 +4,11 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderPage } from "../test/render";
 import { CasePage } from "./CasePage";
-import { HeadOfficePage } from "./HeadOfficePage";
 import { LineagePage } from "./LineagePage";
-import { MapPage } from "./MapPage";
 import { QuarantinePage } from "./QuarantinePage";
 import { RunsPage } from "./RunsPage";
 import { StorePage } from "./StorePage";
+import { StoresPage } from "./StoresPage";
 import { TillPage } from "./TillPage";
 
 // Leaflet needs real layout; stub react-leaflet so the page logic (markers, tooltips, side panel) is testable.
@@ -25,24 +24,35 @@ vi.mock("react-leaflet", () => ({
   Tooltip: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
-describe("MapPage", () => {
-  it("shows stores, legend, totals and the needs-attention panel", async () => {
-    renderPage(<MapPage />);
+describe("StoresPage", () => {
+  it("shows stores, legend chips, totals and the needs-attention panel", async () => {
+    renderPage(<StoresPage />);
     expect(screen.getByText(/Loading stores/)).toBeInTheDocument();
     expect(await screen.findAllByTestId("marker")).toHaveLength(12);
-    expect(screen.getByLabelText("Legend")).toHaveTextContent(/Quarantined/);
+    expect(screen.getByRole("group", { name: "Filter by state" })).toHaveTextContent(/Quarantined/);
     const side = screen.getByLabelText(/Needs attention and totals/);
     expect(await within(side).findByText(/Held back/)).toBeInTheDocument();
     expect(within(side).getByText(/Quarantined \(1\)/)).toBeInTheDocument();
     expect(within(side).getAllByText(/S003 Banjara Hills/).length).toBeGreaterThan(0);
   });
 
-  it("filters by region", async () => {
+  it("shows the collected amount and the tender split in the marker tooltip", async () => {
+    renderPage(<StoresPage />);
+    const markers = await screen.findAllByTestId("marker");
+    const first = markers[0] as HTMLElement;
+    expect(within(first).getByText(/Collected ₹/)).toBeInTheDocument();
+    expect(first).toHaveTextContent(/Cash ₹.*Card ₹.*UPI ₹/);
+    expect(first).toHaveTextContent(/Tills \d+\/\d+/);
+  });
+
+  it("filters by region and by state chip", async () => {
     const user = userEvent.setup();
-    renderPage(<MapPage />);
+    renderPage(<StoresPage />);
     await screen.findAllByTestId("marker");
     await user.selectOptions(screen.getByLabelText("Region"), "North");
     expect(screen.getAllByTestId("marker")).toHaveLength(3);
+    await user.click(screen.getByRole("button", { name: /^Quarantined/ }));
+    expect(screen.queryAllByTestId("marker").length).toBeLessThan(3);
   });
 });
 
@@ -105,17 +115,7 @@ describe("QuarantinePage and CasePage", () => {
   });
 });
 
-describe("HeadOfficePage and RunsPage", () => {
-  it("renders KPI tiles, chaos scorecard and the as-of result", async () => {
-    const user = userEvent.setup();
-    renderPage(<HeadOfficePage />);
-    expect(await screen.findByText("Chain net published")).toBeInTheDocument();
-    expect(await screen.findByText(/120\/120 faults handled/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Figures as they stood at/), "2026-12-01T12:00");
-    await user.click(screen.getByRole("button", { name: "Show" }));
-    expect(await screen.findByTestId("as-of-result")).toHaveTextContent(/As of/);
-  });
-
+describe("RunsPage", () => {
   it("shows runs, alerts and backfills, with the backfill form for admins only", async () => {
     const { unmount } = renderPage(<RunsPage />, { role: "viewer" });
     expect(await screen.findByRole("table", { name: "Pipeline runs" })).toBeInTheDocument();

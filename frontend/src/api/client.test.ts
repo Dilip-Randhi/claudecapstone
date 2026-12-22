@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, buildQuery, request, setToken } from "./client";
+import { ApiError, SESSION_EXPIRED_EVENT, buildQuery, getToken, request, setToken } from "./client";
 
 function jsonResponse(status: number, body: unknown, ct = "application/json"): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": ct } });
@@ -25,6 +25,17 @@ describe("api client", () => {
     const headers = (init as RequestInit).headers as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer abc.def");
     expect(headers.Accept).toBe("application/json");
+  });
+
+  it("ends the session on a 401 for an authenticated request", async () => {
+    setToken("old.token");
+    const onExpired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    fetchMock.mockResolvedValue(jsonResponse(401, { title: "Unauthorized", status: 401 }));
+    await expect(request("/stores")).rejects.toBeInstanceOf(ApiError);
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    expect(onExpired).toHaveBeenCalledOnce();
+    expect(getToken()).toBeNull();
   });
 
   it("omits Authorization without a token and serialises JSON bodies", async () => {

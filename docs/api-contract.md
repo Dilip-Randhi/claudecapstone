@@ -7,6 +7,7 @@ PR; do not diverge silently. Source of truth for behaviour: `docs/design.md` sec
 ## 1. Conventions
 
 - Base path `/api/v1`. JSON only (`application/json`), UTF-8. Field names `snake_case`.
+- Served by Flask under waitress (`python -m backend.api`, `API_HOST`/`API_PORT`; ADR-016). The OpenAPI document is generated from the route registry, served at `GET /openapi.json` and committed as `docs/openapi.json` (`python scripts/gen_openapi.py`).
 - **Dates** `YYYY-MM-DD` (business date, Asia/Kolkata). **Timestamps** ISO-8601 UTC with `Z` (`2026-12-02T01:30:00Z`).
 - **Money** is never a float. Every amount is an integer-paise field ending `_paise` plus a sibling pre-formatted rupee
   string with the same name minus `_paise` (Indian grouping): `"net_sales_paise": 45230000, "net_sales": "₹4,52,300.00"`.
@@ -57,12 +58,16 @@ also provided so the UI can restore a session.
   "latitude": 12.9352, "longitude": 77.6245,
   "status": "PROVISIONAL", "reasons": [], "overdue": false, "under_review": false, "is_override": false,
   "net_sales_paise": 45230000, "net_sales": "₹4,52,300.00",
+  "collected_paise": 45230000, "collected": "₹4,52,300.00",
+  "cash_paise": 9000000, "cash": "₹90,000.00", "card_paise": 20000000, "card": "₹2,00,000.00",
+  "upi_paise": 16230000, "upi": "₹1,62,300.00", "txn_count": 212, "published_version": 2,
   "tills_expected": 4, "tills_reported": 3, "current_version": 2,
   "restated_after_final": false, "open_case_id": null}]}
 ```
 `reasons` are the open-case reason codes for QUARANTINED store-days (`["R04"]`), else `[]`. `net_sales_*` is `null` when no
 published version exists (AWAITING, or QUARANTINED with nothing ever published). `restated_after_final` is true when a
-HIGH restatement exists for the store-day.
+HIGH restatement exists for the store-day. `collected_*` = cash + card + UPI of the current published version (equal to
+net sales, enforced by a table CHECK); `cash/card/upi/collected/txn_count` are `null` (formatted siblings `null`) when nothing is published.
 
 ### GET /store-days/{store}/{date}
 ```json
@@ -194,7 +199,15 @@ Common query: `from`, `to` (default: first and last date with data), `store` (op
 - `GET /quality/trends?grain=day|week|month|quarter|year`: per bucket store-days, published, quarantined, files, late files, rule pass rate, clean net sales.
 - `GET /quality/anomalies?status=&kind=&limit=&offset=`: quarantine cases, rejected files and overdue alerts as labelled issues.
 - `GET /pipeline/health`: source block, run counts and success rate, on-time vs late arrivals, recent runs.
+- `GET /quality/summary`: single-screen data health. `health`, `rule_pass`, `freshness`, `open_anomalies` (with `by_severity`) and the six `dimensions`, each as `{value, previous, delta, delta_pct10}` against the previous period of the same length (`previous`, `delta` are null when it holds no data); `rules` R01-R08 (violations, pass rate), `rule_pass_daily`, `last_run`, `last_file_received_at`.
+- `GET /quality/rules/matrix?by=day|store`: failed checks per rule for each day (last 60) or store: `{rules, items:[{key, label, cells:{R01:{evaluated, violations}}}]}`.
+- `GET /ingestion/summary`: files received, accepted, replays ignored, rejected, truncated (no valid trailer), late and row errors, each with previous-period delta; `clean_pct10`, `on_time_pct10`, `daily` series, `rejects_by_reason` (F01-F09) and `row_errors_by_code` (E01-E07) with titles.
+- `GET /ingestion/files?status=&reason=&flag=late|replayed|no_trailer&limit=&offset=`: received files (status, reject code and title, receipts, replays, late, row errors), newest first, with `total` and `next_offset`. A file's rows and detail are `GET /files/{id}` and `/files/{id}/rows`.
+- `GET /ingestion/rejects?code=&limit=&offset=`: refused rows (E01-E07) with file, line, excerpt and title.
 - `GET /finance/overview?grain=`: clean totals (sales, returns, net, cash/card/UPI), trend by grain, store ranking, excluded (quarantined) store-days, restatements.
+- `GET /finance/dashboard?from=&to=&store=&region=&grain=day|week`: the Finance Overview in one call (`backend/api/finance.py`). `range`; `previous` (the preceding period of equal length, `has_data`); `kpis`: `net_sales`, `gross_sales`, `returns` (+ `rate`), `transactions`, `avg_basket` (net / transactions, rounded half up, null without transactions), each with `value`, `prev`, `delta`, `delta_pct10`, `delta_label` ("+12.3%"), `direction`, `good` (null when there is no earlier period; for returns and restatements "down" is good) and a `spark` series `{bucket, value, text}`; `collected` (cash/card/UPI amounts and `*_share` `{pct10, label}`); `trust` (FINAL / PROVISIONAL / QUARANTINED (held back) / AWAITING store-day counts and shares, `held_back_paise` = last published value of quarantined days, never in totals); `restatements` (count, net impact, FINAL days changed, high count). Also `trend` (per grain), `daily`, `ranking` (stores with share, average basket and change), `regions` (ignores the `region` cross-filter so the comparison stays whole) and `heatmap` (`dates` x stores with state and net per cell, last 62 days). All ratios use exact integer arithmetic.
+- `GET /finance/restatements?from=&to=&store=&region=&severity=INFO|HIGH`: `summary` (count, `net_impact_paise`, decreases, increases, `high_count`, `final_days_changed`) over the scope plus up to 200 `items` (restatement rows with `store_name`), newest first; `severity` narrows the list.
+- `GET /finance/as-of?as_of=ISO&from=&to=&store=&region=`: the figures current at `as_of` against now for the same store-days: `then`, `now`, `difference` (net published, FINAL / PROVISIONAL / held-back counts) and up to 50 `changed` store-days (state and net then vs now).
 - `GET /sales/daily?from=&to=&grain=`: `grain` added (default `day`); weeks start on Monday, quarters are calendar quarters.
 - `available_actions` on a quarantine case no longer lists `OVERRIDE_PUBLISH` (refused until v2, ADR-014).
 

@@ -53,7 +53,7 @@ flowchart TB
     Core["posrecon core library<br/>parse · merge · reconcile · state machine · publish · lineage"]
     Arch[("/data/archive<br/>immutable copy by sha256")]
     PG[("SQLite WAL<br/>(was PostgreSQL 16)<br/>ref · landing · core · recon · publish · ops · audit")]
-    API["FastAPI service<br/>read API · commands · explainer · health"]
+    API["Flask service<br/>read API · commands · explainer · health"]
     Web["React web app<br/>map · store drill-down · head-office dashboard"]
   end
   Hook["Alert webhook (Slack / Teams / email)"]
@@ -85,10 +85,10 @@ flowchart LR
 | Component | Responsibility | Never does |
 |---|---|---|
 | Store simulator (`generator/`) | Generates store master, realistic till files and ground truth. Injects faults on a schedule or on demand. Drops files into `/data/incoming`. | Write to the database. The `truth` folder is not mounted in pipeline containers. |
-| `posrecon` core library (`src/posrecon/`) | All business logic: file registration, parsing, validation, merge, conflict detection, rules, state machine, publication, lineage, backfill, finalisation, release handling. Pure Python plus SQL, callable from CLI, tests and Dagster. | Depend on Dagster or FastAPI. Read the clock directly (it uses an injectable `Clock`). |
+| `posrecon` core library (`src/posrecon/`) | All business logic: file registration, parsing, validation, merge, conflict detection, rules, state machine, publication, lineage, backfill, finalisation, release handling. Pure Python plus SQL, callable from CLI, tests and Dagster. | Depend on Dagster or Flask. Read the clock directly (it uses an injectable `Clock`). |
 | Dagster (`orchestration/`) | Thin wrapper: file sensor, ingest job, hourly finalise schedule, command sensor (release, backfill), backfill job, global invariant asset checks, run history UI. | Contain business logic. |
 | SQLite (WAL) | Single source of truth: 7 table prefixes (§8.5 below). Transactions give atomic per-store-day publication. Serialised writes (`BEGIN IMMEDIATE`) replace advisory locks (original: PostgreSQL 16). | Hold the Claude API key. |
-| FastAPI service (`api/`) | Read API for UI and consumers, commands (release, backfill), quarantine explainer, health endpoints, auth and roles. | Write to `landing`, `core`, `recon` or `publish`. |
+| Flask service (`api/`) | Read API for UI and consumers, commands (release, backfill), quarantine explainer, health endpoints, auth and roles. | Write to `landing`, `core`, `recon` or `publish`. |
 | React web app (`web/`) | Map view, store and till drill-down, lineage view, quarantine queue, head-office dashboard, runs and backfill page. | Calculate figures. It only displays what the API returns. |
 | Claude API (external) | Turns quarantine evidence JSON into a structured plain-English explanation. | See the database, call tools, or change any number. |
 
@@ -101,8 +101,8 @@ flowchart LR
 | Migrations | Alembic | Versioned, reviewable schema changes; expand/contract pattern for safe rollback. |
 | DB access | psycopg 3 + SQL files; SQLAlchemy Core only where useful | Merge and reconcile logic is set-based SQL, easy to review. No ORM magic on the hot path. |
 | Orchestration | Dagster | Sensors, schedules, backfill UI, run history, asset checks; light enough for a clean clone. **Airflow rejected** as heavier to run locally (ADR-006). |
-| API | FastAPI + Pydantic v2 + uvicorn | Typed contracts, OpenAPI generated for free. |
-| Web | React + TypeScript + Vite; react-leaflet; Recharts; TanStack Query | Leaflet map with a bundled India GeoJSON basemap so the demo works offline (ADR-012). |
+| API | Flask + Pydantic v2 + waitress | Pydantic-validated contracts; OpenAPI generated from the route registry (`scripts/gen_openapi.py`) and committed (ADR-016). | |
+| Web | React + TypeScript + Vite; react-leaflet; Recharts; TanStack Query | Leaflet map with a bundled India GeoJSON basemap so the application works offline (ADR-012). |
 | AI | Anthropic Messages API (Python SDK) | Program-provided credits. Quick model `claude-haiku-5-5`, deep model `claude-sonnet-5-5`; both configurable. |
 | Testing | pytest, hypothesis, real SQLite files in CI, Playwright UI smoke | Property tests for parser and merge; real SQLite for integration. |
 | Quality & security | ruff, mypy, eslint, bandit, pip-audit, npm audit, gitleaks, trivy | All run in CI. Findings triaged in [security.md](security.md). |
@@ -172,7 +172,7 @@ A file whose Z record is missing, fails CRC, or whose record_count differs from 
 | Transactions | Poisson, mean 120 per till per day; weekends +30%; two festival spikes +80% (verified, PDF p.14). Basket 1–6 lines (verified). Catalogue of 500 SKUs priced ₹10–₹5,000. Line discounts on 12% of lines. Returns 3% of transactions. |
 | Tenders | UPI 55%, card 30%, cash 15%; 5% split-tender transactions. Cash refunds for returns. |
 | Timing | Trading 09:00–22:30; 2% of transactions after midnight (business date stays the previous day). Files "sent" 23:30–02:00. |
-| Profiles | `demo`: 12 stores × 14 days (fast, used live). `eval`: 40 stores × 90 days ≈ 14,400 files, 1.7 M transactions, 4.5 M lines (used for metrics and backfill timing). |
+| Profiles | `standard`: 12 stores × 14 days by default (fast, used for datasets and the live UI). `eval`: 40 stores × 90 days ≈ 14,400 files, 1.7 M transactions, 4.5 M lines (used for metrics and backfill timing). |
 | Determinism | Everything is driven by one `--seed`. Same seed gives byte-identical files. |
 | Ground truth | `truth/` holds the true lines, true till totals and true store-day totals, plus an injection log describing every fault. **Only the evaluator reads it.** A CI check fails if `src/` references the truth path. |
 | Fault injector | `posrecon-sim inject --fault <type> --store --till --date` or `--mix chaos --seed`. Fault types: see [evaluation-report.md](evaluation-report.md). |
@@ -418,7 +418,7 @@ In Dagster these are blocking asset checks on the "daily report export" asset: i
 
 ## 12. Interfaces (§13)
 
-### 12.1 REST API (FastAPI, versioned under `/api/v1`)
+### 12.1 REST API (Flask, versioned under `/api/v1`)
 
 | Endpoint | Role | Returns / does |
 |---|---|---|
@@ -477,7 +477,7 @@ flowchart LR
 
 Coverage figure "≥ 85% core": OPEN: verify symbol against PDF p.33.
 
-**Deployment (§17.1).** One Linux VM (4 vCPU / 16 GB) in the team's cloud subscription (cloud choice: OD-2), Docker Compose behind Caddy (automatic TLS). Topology: Caddy → web (nginx static), api (uvicorn), postgres:16 (volume + nightly dump), dagster webserver + daemon + code, simulator (cron) → files. Images (api, pipeline, web) are tagged with the git SHA and pushed to GHCR. `deploy.yml` SSHes to the VM, runs `alembic upgrade head` (expand-only migrations), then `docker compose up -d` with the new tag, and records the previous tag in `/opt/posrecon/last_good`. Health gate: `/readyz` on api and pipeline must pass within 120 s, then a smoke scenario (S01 on a scratch store) runs end to end.
+**Deployment (§17.1).** One Linux VM (4 vCPU / 16 GB) in the team's cloud subscription (cloud choice: OD-2), Docker Compose behind Caddy (automatic TLS). Topology: Caddy → web (nginx static), api (waitress), postgres:16 (volume + nightly dump), dagster webserver + daemon + code, simulator (cron) → files. Images (api, pipeline, web) are tagged with the git SHA and pushed to GHCR. `deploy.yml` SSHes to the VM, runs `alembic upgrade head` (expand-only migrations), then `docker compose up -d` with the new tag, and records the previous tag in `/opt/posrecon/last_good`. Health gate: `/readyz` on api and pipeline must pass within 120 s, then a smoke scenario (S01 on a scratch store) runs end to end.
 
 **Rollback (§17.2).** Automatic: if the health gate fails, `deploy.yml` redeploys `last_good` and raises an alert. Manual: `make rollback TAG=<sha>`, completing in under 5 minutes. Safe with a database because migrations follow expand/contract: a release only adds columns and tables, so the previous image still works against the new schema; removals ship in a later release. Demonstration: deploy a deliberately bad version (readiness fails because a required config key was renamed), show the automatic rollback, keep logs and screenshots. Data: nightly `pg_dump` to the VM disk plus a copy off the VM; restore procedure in [runbook.md](runbook.md), tested once.
 
@@ -491,9 +491,9 @@ See [security.md](security.md).
 
 ## 15. Architectural boundaries (non-negotiable)
 
-1. `src/posrecon/` is pure business logic and must not import FastAPI or Dagster; it reads time only through the injectable `Clock`.
+1. `src/posrecon/` is pure business logic and must not import Flask or Dagster; it reads time only through the injectable `Clock`.
 2. Dagster (`orchestration/`) is an orchestration layer only; no business logic.
-3. FastAPI (`api/`) exposes read APIs and commands; it may write only `ops.command`, `ops.explainer_cache` and `audit.*`, never `landing`, `core`, `recon` or `publish`.
+3. Flask (`api/`) exposes read APIs and commands; it may write only `ops.command`, `ops.explainer_cache` and `audit.*`, never `landing`, `core`, `recon` or `publish`.
 4. The database (SQLite, ADR-005) is the source of truth.
 5. The pipeline (`posrecon`) is the sole writer of business data.
 6. The Claude explainer is evidence-only and read-only; it never changes, approves or publishes anything.

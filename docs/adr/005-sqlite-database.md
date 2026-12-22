@@ -26,8 +26,8 @@ Use **SQLite (>= 3.35) in WAL mode**, accessed through **SQLAlchemy** (Core, pla
 
 ## Alternatives considered (rejected)
 
-- **PostgreSQL 16** (original decision): best fit for concurrency and role-based grants, but needs a database server for every developer, CI run and demo. Rejected for this implementation by the team decision of 2026-12-17.
-- **DuckDB** (rejected in the original ADR): one writer process blocks the API during live demos.
+- **PostgreSQL 16** (original decision): best fit for concurrency and role-based grants, but needs a database server for every developer, CI run and live presentation. Rejected for this implementation by the team decision of 2026-12-17.
+- **DuckDB** (rejected in the original ADR): one writer process blocks the API during live presentations.
 - Delta Lake / Iceberg time travel remains out of scope; versioned publication already provides history (§4.3).
 
 ## Consequences

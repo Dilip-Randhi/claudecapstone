@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../api";
-import { getToken, setToken } from "../api/client";
+import { SESSION_EXPIRED_EVENT, getToken, setToken } from "../api/client";
 import type { Role, User } from "../types/api";
 
 export interface AuthState {
@@ -45,6 +45,11 @@ export function AuthProvider({ children, initialUser }: { children: ReactNode; i
       /* ignore */
     }
     setUser(null);
+  }, []);
+  useEffect(() => {
+    const onExpired = () => setUser(null);
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
   const value = useMemo<AuthState>(
     () => ({ user, login, logout, hasRole: (min) => user !== null && RANK[user.role] >= RANK[min] }),
