@@ -40,3 +40,8 @@ a gate, save the PR link and screenshots to `docs/evaluation-report.md` and upda
 4. **Proof by fault injection** — 40/40 faults handled, wrong published 0 vs 27 for the naive loader, 27 scenarios pass / 1 pending / 0 fail, 6/6 invariants (demo profile; state the scope).
 5. **Operability** — 56.6 s for a 154-file night; API p95 198.5 ms (latest run, ~2x variance); backfill 12.1 s / 107.6 s; alerts and runbook; advisory explainer with fallback.
 6. **Honest status and next steps** — deferred: 200-fault run, blocked-merge demo, deploy and rollback; S25 and override publish decided/deferred (ADR-014); ADR-013 still open.
+
+## Two dashboards (added)
+Sign in, land on the Financial Dashboard (clean figures, banner shows quarantined days excluded). Switch to Data Quality:
+Overview, DQ Rules (R06/R07 fail on the cash-mismatch day), Anomalies (open case, link to the store-day). Approver: release a conflict;
+only KEEP_EXISTING clears it (ADR-014, S25 pending).

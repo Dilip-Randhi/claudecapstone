@@ -518,6 +518,7 @@ See [security.md](security.md).
 | 012 | Map-first UI with a bundled offline basemap | [012-map-first-ui](adr/012-map-first-ui.md) |
 | 013 | Reconciliation evaluation semantics: rules without a trailer, received tills, idempotent evaluation (PROPOSED) | [013-reconciliation-evaluation-semantics](adr/013-reconciliation-evaluation-semantics.md) |
 | 014 | OVERRIDE_PUBLISH semantics and history for payment / trailer conflicts (ACCEPTED: override refused until v2, no new history tables) | [014-override-publish-and-trailer-history](adr/014-override-publish-and-trailer-history.md) |
+| 015 | Data-quality score definitions and read-only quality views (PROPOSED: formulas await approval) | [015-quality-score-definitions](adr/015-quality-score-definitions.md) |
 
 ## 8.6 SQLite implementation notes (approved change)
 

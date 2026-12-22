@@ -50,3 +50,8 @@ Read [CLAUDE.md](CLAUDE.md) first. Project permissions, hooks and skills live in
 ## Layout
 `backend/` (`src/posrecon/` core, `api/` FastAPI, `orchestration/` Dagster, `tests/`) · `frontend/` React · `generator/` simulator · `eval/` scenarios and chaos ·
 `db/migrations/` Alembic · `deploy/` · `scripts/` · `docs/` · `.github/workflows/`.
+
+## Demo with two dashboards
+`python -m eval.demo` builds (or reuses) a cached 90-day seed and serves the API and UI. Users: `demo` (viewer) and `approver`;
+passwords come from `--password` / `--approver-password` or `DEMO_PASSWORD` / `DEMO_APPROVER_PASSWORD` and are never printed.
+Financial Dashboard = clean published figures; Data Quality Dashboard = raw counts and rule results. See `docs/verification-matrix.md`.

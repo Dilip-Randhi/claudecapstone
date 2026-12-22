@@ -27,4 +27,13 @@ export const httpApi: Api = {
   listRuns: () => request("/runs"),
   listAlerts: () => request("/alerts"),
   getChaos: () => request("/chaos/latest"),
+  getDates: () => request("/dates"),
+  getQualityOverview: (q) => request("/quality/overview", { query: { ...q } }),
+  getQualityProfile: (q) => request("/quality/profile", { query: { ...q } }),
+  getQualityScores: (q) => request("/quality/scores", { query: { ...q } }),
+  getQualityRules: (q) => request("/quality/rules", { query: { ...q } }),
+  getQualityTrends: (q, grain) => request("/quality/trends", { query: { ...q, grain } }),
+  getAnomalies: (q) => request("/quality/anomalies", { query: { ...q } }),
+  getPipelineHealth: (q) => request("/pipeline/health", { query: { ...q } }),
+  getFinance: (q, grain) => request("/finance/overview", { query: { ...q, grain } }),
 };

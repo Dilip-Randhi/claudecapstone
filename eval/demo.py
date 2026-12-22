@@ -14,17 +14,21 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 import bcrypt
 import httpx
 
-from eval.chaos import Chaos
-from eval.load import freshness
+from eval.chaos import LATE_SLOTS, WEIGHTS, Chaos
 from generator.profiles import PROFILES
+from posrecon.clock import SystemClock
+from posrecon.db.engine import create_db_engine
+from posrecon.db.roles import DbRole
+from posrecon.ops.commands import pending_commands, run_command
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO_DIR = ROOT / "data" / "demo"
@@ -33,37 +37,83 @@ USER = "demo"
 DEFAULT_PASSWORD = "demo123"  # noqa: S105  (local synthetic demo only: the API listens on 127.0.0.1; never reuse this anywhere else)
 
 
-def seed(nights: int) -> tuple[Path, str]:
-    """Generate and ingest ``nights`` simulated nights of the demo profile; return (db path, newest business date)."""
-    DEMO_DIR.mkdir(parents=True, exist_ok=True)
-    for (
-        stale
-    ) in DEMO_DIR.iterdir():  # best effort: Windows keeps files of a still-running demo locked
-        try:
-            shutil.rmtree(stale) if stale.is_dir() else stale.unlink(missing_ok=True)
-        except OSError:
-            continue
+SEED = 42
+APPROVER = "approver"
+DEFAULT_APPROVER_PASSWORD = "approver123"  # noqa: S105  (local synthetic demo only)
+# Demo seed mix: the accepted weights plus the seed-only CASH_MISMATCH (the chaos baseline keeps WEIGHTS unchanged).
+SEED_WEIGHTS = {**WEIGHTS, "CASH_MISMATCH": 10}
+# Forced first, so every kind of open case exists: 2 conflicts, 1 truncated day left open, 1 cash mismatch.
+REQUIRED = ["CONFLICT", "CONFLICT", "TRUNCATED_CLEAN", "CASH_MISMATCH"]
+# The last night is at least 17 days before today, so every late file has arrived by "now".
+SEED_END = date(2026, 12, 5)  # fixed last night: the cached seed stays valid on every later day
+WINDOW_GAP_DAYS = LATE_SLOTS + 1
+
+
+def window_end() -> date:
+    """Last seeded night: fixed (so the cached seed stays valid), but never later than today minus 17 days."""
+    return min(SEED_END, SystemClock().now().date() - timedelta(days=WINDOW_GAP_DAYS))
+
+
+def build_seed(days: int, faults: int, cache: Path) -> None:
+    """Run the real pipeline over ``days`` nights with injected faults and store the database at ``cache``."""
+    end = window_end()
+    profile = dataclasses.replace(
+        PROFILES["demo"], days=days, start_date=end - timedelta(days=days - 1)
+    )
     work = Path(tempfile.mkdtemp(prefix="work-", dir=DEMO_DIR))
-    chaos = Chaos(dataclasses.replace(PROFILES["demo"], days=nights), 42, 0, work)
+    chaos = Chaos(profile, SEED, faults, work, weights=SEED_WEIGHTS, required=REQUIRED)
     try:
         chaos.base_skip = set()
         chaos.seed_master()
         chaos.generate()
+        chaos.plan()
         chaos.schedule_base()
-        fresh = freshness(chaos, nights)
-        day = (chaos.profile.start_date + timedelta(days=nights - 1)).isoformat()
+        chaos.deliver_all(days - 1 + LATE_SLOTS)
     finally:
         chaos.close()
-    db = (
-        DEMO_DIR / f"posrecon-{int(time.time())}.db"
-    )  # unique name: an older file may still be locked
-    shutil.copy(work / "posrecon.db", db)
+    shutil.copy(work / "posrecon.db", cache)
     shutil.rmtree(work, ignore_errors=True)
-    print(
-        f"[demo] seeded {nights} nights; newest night {fresh['files_timed']} files in {fresh['batch_seconds']} s",
-        flush=True,
-    )
-    return db, day
+
+
+def seed(days: int, faults: int, rebuild: bool) -> tuple[Path, str]:
+    """Return (run database path, newest business date). The first build is slow and cached; later runs copy it."""
+    DEMO_DIR.mkdir(parents=True, exist_ok=True)
+    for stale in DEMO_DIR.iterdir():  # best effort: Windows keeps files of a running demo locked
+        if stale.name.startswith("seed-"):
+            continue
+        try:
+            shutil.rmtree(stale) if stale.is_dir() else stale.unlink(missing_ok=True)
+        except OSError:
+            continue
+    end = window_end()
+    cache = DEMO_DIR / f"seed-{days}d-{faults}f-{end.isoformat()}-v1.db"
+    if rebuild or not cache.exists():
+        print(
+            f"[demo] building {days} days x 12 stores with {faults} faults through the real pipeline "
+            "(first run only; cached afterwards, this can take many minutes) ...",
+            flush=True,
+        )
+        started = time.perf_counter()
+        part = cache.with_suffix(".part")
+        build_seed(days, faults, part)
+        part.replace(cache)
+        print(f"[demo] seed built in {round(time.perf_counter() - started)} s", flush=True)
+    db = DEMO_DIR / f"posrecon-{int(time.time())}.db"  # unique name: an older file may be locked
+    shutil.copy(cache, db)
+    return db, end.isoformat()
+
+
+def command_loop(db: Path, stop: threading.Event) -> None:
+    """Stand-in for the Dagster command sensor: run pending release commands so UI releases complete."""
+    engine = create_db_engine(db, DbRole.PIPELINE)
+    clock = SystemClock()
+    while not stop.wait(2.0):
+        try:
+            for command_id, _kind in pending_commands(engine):
+                run_command(engine, clock, command_id, code_version="demo")
+        except Exception as exc:
+            print(f"[demo] command loop: {type(exc).__name__}", flush=True)
+    engine.dispose()
 
 
 def smoke(base: str, password: str, day: str) -> dict[str, Any]:
@@ -110,11 +160,18 @@ def wait_up(url: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="eval.demo")
-    ap.add_argument("--nights", type=int, default=2)
+    ap.add_argument("--days", "--nights", dest="days", type=int, default=90)
+    ap.add_argument("--faults", type=int, default=None, help="default: two thirds of the days")
+    ap.add_argument("--rebuild", action="store_true", help="ignore the cached seed database")
     ap.add_argument(
         "--password",
         default=os.environ.get("DEMO_PASSWORD", DEFAULT_PASSWORD),
-        help="password for the demo user",
+        help="password for the demo (viewer) user",
+    )
+    ap.add_argument(
+        "--approver-password",
+        default=os.environ.get("DEMO_APPROVER_PASSWORD", DEFAULT_APPROVER_PASSWORD),
+        help="password for the approver user",
     )
     ap.add_argument("--no-serve", action="store_true", help="seed, smoke-check and exit")
     args = ap.parse_args(argv)
@@ -127,17 +184,24 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    db, day = seed(args.nights)
+    faults = args.faults if args.faults is not None else max(len(REQUIRED), args.days * 2 // 3)
+    db, day = seed(args.days, faults, args.rebuild)
     password = args.password
     users = json.dumps(
         [
             {
-                "username": USER,
-                "password_hash": bcrypt.hashpw(password.encode(), bcrypt.gensalt(4)).decode(),
-                "role": "viewer",
+                "username": name,
+                "password_hash": bcrypt.hashpw(pw.encode(), bcrypt.gensalt(4)).decode(),
+                "role": role,
             }
+            for name, pw, role in (
+                (USER, password, "viewer"),
+                (APPROVER, args.approver_password, "approver"),
+            )
         ]
     )
+    stop = threading.Event()
+    threading.Thread(target=command_loop, args=(db, stop), daemon=True).start()
     env = {
         **os.environ,
         "DATABASE_PATH": str(db),
@@ -188,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
             f"\n[demo] API  {base}/api/v1  (docs/openapi.json; health {base}/healthz)", flush=True
         )
         print(
-            f"[demo] UI   http://127.0.0.1:{UI_PORT}  (newest business date {day}; sign in with the demo user, credentials are not printed)"
+            f"[demo] UI   http://127.0.0.1:{UI_PORT}  (newest business date {day}; users: {USER} (viewer) and {APPROVER}; credentials are not printed)"
             if ui
             else "[demo] UI   not started: run `make setup` (npm ci) first, then rerun",
             flush=True,
@@ -199,6 +263,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 0
     finally:
+        stop.set()
         for proc in (ui, api):
             if proc is not None and proc.poll() is None:
                 proc.terminate()

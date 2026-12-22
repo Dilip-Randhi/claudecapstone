@@ -63,3 +63,13 @@ Legend: DONE = implemented and verified by executed tests; PARTIAL; MISSING; CHA
 | S01 smoke hook | PARTIAL | `SMOKE_SCENARIO_CMD` can use `python -m eval.runner --only S01`; S01 is PENDING until T10-T12 (the core-level checks pass) |
 | Finding | `python:3.12-slim-bookworm` (SQLite 3.40.1) cannot run migration 0001 (`unsafe use of json_valid()`); images use trixie (3.46.1); ADR-005 minimum version (3.35) needs correcting |
 | T28 runbook | PARTIAL | runbook section 9 and `docs/deployment.md` updated; README and one-page summary not part of this change |
+
+## Data quality layer (two dashboards), 2026-12
+| Item | Status | Evidence |
+|---|---|---|
+| 90-day demo seed (`python -m eval.demo`, cached; late, duplicate, truncated, cash-mismatch faults) | DONE | `test_demo_seed.py` 4 passed; first build ~31 min, then cached |
+| Read-only quality API (`/dates`, `/quality/*`, `/pipeline/health`, `/finance/overview`, `grain` on `/sales/daily`) | DONE | `test_quality_api.py`; p95 under 110 ms |
+| Financial Dashboard (clean `publish_*` only) and Data Quality Dashboard (9 pages) | DONE | vitest 43 passed; Playwright 2 passed, 0 console errors |
+| ADR-015 score definitions | PROPOSED | awaiting human approval of the formulas |
+| `OVERRIDE_PUBLISH` no longer offered | DONE | ADR-014; S25 stays PENDING |
+See [verification-matrix.md](verification-matrix.md). Existing `/stores`, `/lineage`, `/quarantine`, `/runs` routes were kept.

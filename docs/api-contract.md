@@ -184,6 +184,20 @@ Also `GET /sales/daily?from=D1&to=D2` (viewer) for the 14-day chart:
 ### GET /restatements?since=&severity=&cursor=
 `since` timestamp, `severity` INFO|HIGH. Paged `{items: Restatement[], next_cursor}` newest first.
 
+### Quality and finance views (read-only, viewer; ADR-015)
+Common query: `from`, `to` (default: first and last date with data), `store` (optional). Rates are integer tenths (`*_pct10`, 1000 = 100.0%); money is integer paise plus a formatted sibling.
+- `GET /dates`: `{min, max, dates:[{date, store_days, published, quarantined, awaiting}]}` (only dates with data).
+- `GET /quality/overview`: health score, six dimensions, store-day counts by state, raw files and records, open and critical anomalies, rule coverage, freshness, run success, excluded store-days.
+- `GET /quality/profile`: file and receipt counts, truncated, late and replay shares, rejected rows by code, field stats, raw vs published counts.
+- `GET /quality/scores`: the six dimensions and health per store, plus overall.
+- `GET /quality/rules`: R01-R08 title, severity, evaluated, passed, violations, pass rate, last run.
+- `GET /quality/trends?grain=day|week|month|quarter|year`: per bucket store-days, published, quarantined, files, late files, rule pass rate, clean net sales.
+- `GET /quality/anomalies?status=&kind=&limit=&offset=`: quarantine cases, rejected files and overdue alerts as labelled issues.
+- `GET /pipeline/health`: source block, run counts and success rate, on-time vs late arrivals, recent runs.
+- `GET /finance/overview?grain=`: clean totals (sales, returns, net, cash/card/UPI), trend by grain, store ranking, excluded (quarantined) store-days, restatements.
+- `GET /sales/daily?from=&to=&grain=`: `grain` added (default `day`); weeks start on Monday, quarters are calendar quarters.
+- `available_actions` on a quarantine case no longer lists `OVERRIDE_PUBLISH` (refused until v2, ADR-014).
+
 ### GET /metrics/summary?date=D
 ```json
 {"date": "2026-12-01", "chain_net_published_paise": 1, "chain_net_published": "...",

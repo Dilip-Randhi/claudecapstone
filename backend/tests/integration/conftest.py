@@ -95,3 +95,15 @@ def line(
 def scalar(engine: Engine, sql: str, **params: object) -> object:
     with engine.connect() as conn:
         return conn.execute(text(sql), params).scalar_one()
+
+
+@pytest.fixture(scope="session")
+def demo_seed_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A small demo seed (6 days, 10 faults) built once per session through the real pipeline (about 2 minutes)."""
+    import eval.demo as demo  # local import: only the seed tests need the eval package
+
+    root = tmp_path_factory.mktemp("demo-seed")
+    demo.DEMO_DIR = root
+    cache = root / "seed.db"
+    demo.build_seed(days=6, faults=10, cache=cache)
+    return cache

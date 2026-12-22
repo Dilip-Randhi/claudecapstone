@@ -474,6 +474,149 @@ export interface QuarantineQuery {
 }
 
 // The surface used by the UI. Implemented by the HTTP client and by the mock layer.
+// ---- Quality and finance views (GET, viewer). Rates are integer tenths of a percent (1000 = 100.0%). ----
+export type Grain = "day" | "week" | "month" | "quarter" | "year";
+export interface DateInfo {
+  date: string;
+  store_days: number;
+  published: number;
+  quarantined: number;
+  awaiting: number;
+}
+export interface DatesResponse {
+  min: string | null;
+  max: string | null;
+  dates: DateInfo[];
+}
+export interface RangeQuery {
+  from?: string;
+  to?: string;
+  store?: string;
+}
+export interface Range {
+  from: string;
+  to: string;
+  store: string | null;
+}
+export type DimensionName = "complete" | "consistent" | "valid" | "timely" | "unique" | "integrity";
+export interface QualityOverview {
+  range: Range;
+  health_score_pct10: number;
+  dimensions_pct10: Record<DimensionName, number>;
+  store_days: { total: number; final?: number; provisional?: number; quarantined?: number; awaiting?: number };
+  raw_files: number;
+  raw_records: number;
+  open_anomalies: number;
+  critical_issues: number;
+  rule_coverage_pct10: number;
+  active_rules: number;
+  freshness_pct10: number;
+  run_success_pct10: number;
+  runs_total: number;
+  excluded_store_days: number;
+}
+export interface FieldStat {
+  field: string;
+  type: "money" | "count";
+  count: number;
+  min: string | number;
+  max: string | number;
+  mean: string | number;
+}
+export interface QualityProfile {
+  range: Range;
+  files: { files: number; parsed: number; truncated: number; rejected: number; records: number; malformed: number; late: number; late_pct10: number; truncated_pct10: number };
+  receipts: { n: number; replays: number; replay_pct10: number };
+  rows: { records: number; malformed: number; rejected_by_code: { code: string; n: number }[]; rejected_total: number };
+  completeness_pct10: number;
+  fields: FieldStat[];
+  raw_vs_published: { raw_files: number; raw_records: number; till_reported_lines: number; published_lines: number; published_net_paise: number; published_net: string };
+}
+export type StoreScore = { store_id: string; store_name: string; health_pct10: number } & Record<`${DimensionName}_pct10`, number>;
+export interface QualityScores {
+  range: Range;
+  items: StoreScore[];
+  overall: { health_pct10: number } & Record<`${DimensionName}_pct10`, number>;
+}
+export interface RuleStat {
+  rule: string;
+  title: string;
+  severity: "HIGH" | "MEDIUM" | "LOW";
+  evaluated: number;
+  passed: number;
+  violations: number;
+  pass_rate_pct10: number;
+  last_run_id: number | null;
+  last_run_at: string | null;
+}
+export interface QualityRules {
+  range: Range;
+  items: RuleStat[];
+}
+export interface TrendPoint {
+  bucket: string;
+  store_days: number;
+  published: number;
+  quarantined: number;
+  files: number;
+  late_files: number;
+  rules_passed: number;
+  rules_total: number;
+  net_sales_paise: number;
+  net_sales: string;
+  rule_pass_rate_pct10: number;
+  on_time_pct10: number;
+}
+export interface QualityTrends {
+  range: Range;
+  grain: Grain;
+  items: TrendPoint[];
+}
+export type AnomalyKind = "FINANCIAL_MISMATCH" | "DUPLICATE_CONFLICT" | "TRUNCATED" | "COUNT_MISMATCH" | "REJECTED_FILE" | "OVERDUE";
+export interface Anomaly {
+  id: string;
+  kind: AnomalyKind;
+  store_id: string | null;
+  business_date: string | null;
+  severity: "HIGH" | "MEDIUM" | "LOW";
+  status: "OPEN" | "RESOLVED";
+  reasons: string[];
+  case_id: number | null;
+  detected_at: string;
+}
+export interface AnomaliesResponse {
+  range: Range;
+  counts: { total: number; open: number; critical: number };
+  items: Anomaly[];
+  next_offset: number | null;
+}
+export interface AnomalyQuery extends RangeQuery {
+  status?: "OPEN" | "RESOLVED";
+  kind?: AnomalyKind;
+  limit?: number;
+  offset?: number;
+}
+export interface PipelineHealth {
+  range: Range;
+  source: { name: string; files: number; last_file_received_at: string | null };
+  runs: { n: number; ok: number; failed: number; files_seen: number; files_new: number; files_replayed: number; files_rejected: number; success_pct10: number; by_mode: { mode: string; n: number }[] };
+  arrivals: { files: number; late: number; on_time: number; on_time_pct10: number };
+  recent_runs: { run_id: number; mode: string; status: string; started_at: string; finished_at: string | null; files_seen: number; files_new: number; files_replayed: number; files_rejected: number; store_days_published: number; store_days_quarantined: number }[];
+}
+export interface FinanceOverview {
+  range: Range;
+  grain: Grain;
+  totals: {
+    sales_paise: number; sales: string; returns_paise: number; returns: string; net_sales_paise: number; net_sales: string;
+    cash_paise: number; cash: string; card_paise: number; card: string; upi_paise: number; upi: string;
+    provisional_days: number; final_days: number;
+  };
+  trend: { bucket: string; net_sales_paise: number; net_sales: string; cash_paise: number; card_paise: number; upi_paise: number }[];
+  ranking: { store_id: string; store_name: string; net_sales_paise: number; net_sales: string }[];
+  excluded: { store_days: number; items: { store_id: string; business_date: string; under_review: number }[] };
+  restatements: number;
+}
+
 export interface Api {
   login(username: string, password: string): Promise<LoginResponse>;
   me(): Promise<User>;
@@ -497,4 +640,13 @@ export interface Api {
   listRuns(): Promise<Page<PipelineRun>>;
   listAlerts(): Promise<Page<Alert>>;
   getChaos(): Promise<ChaosScorecard>;
+  getDates(): Promise<DatesResponse>;
+  getQualityOverview(q: RangeQuery): Promise<QualityOverview>;
+  getQualityProfile(q: RangeQuery): Promise<QualityProfile>;
+  getQualityScores(q: RangeQuery): Promise<QualityScores>;
+  getQualityRules(q: RangeQuery): Promise<QualityRules>;
+  getQualityTrends(q: RangeQuery, grain: Grain): Promise<QualityTrends>;
+  getAnomalies(q: AnomalyQuery): Promise<AnomaliesResponse>;
+  getPipelineHealth(q: RangeQuery): Promise<PipelineHealth>;
+  getFinance(q: RangeQuery, grain: Grain): Promise<FinanceOverview>;
 }

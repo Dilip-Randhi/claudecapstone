@@ -13,7 +13,7 @@ export default defineConfig({
       cwd: "..",
       env: { PYTHONPATH: "." },
       url: "http://127.0.0.1:8000/healthz",
-      timeout: 240_000,
+      timeout: 600_000,
       reuseExistingServer: false,
     },
     {

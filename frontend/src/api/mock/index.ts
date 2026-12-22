@@ -25,6 +25,7 @@ import {
   mockFileRows,
   mockStoreNodes,
 } from "./data";
+import { mockQuality } from "./quality";
 
 const PAGE = 20;
 const notFound = (what: string): ApiError =>
@@ -91,6 +92,7 @@ function sumDay(date: string, region: string | undefined, asOf: string | undefin
 }
 
 export const mockApi: Api = {
+  ...mockQuality,
   async login(username, password) {
     if (!username || !password) {
       throw new ApiError({ type: "unauthorized", title: "Unauthorized", status: 401, detail: "Invalid credentials" });

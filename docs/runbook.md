@@ -67,3 +67,7 @@ Create the new key, write it to the `anthropic_api_key` Docker secret file on th
 - **Create / migrate:** `make db-init`. **Local reset (dev data only):** `make db-reset`.
 - **Migration safety:** back up first; migrations run in one transaction (transactional DDL), so a failure leaves the previous schema intact. Rollback = restore the backup or `alembic downgrade -1` on a copy; expand-only keeps the previous release compatible.
 - **Locked database:** writers queue up to `SQLITE_BUSY_TIMEOUT_MS`; `DatabaseBusyError` means another long write holds the lock; check for stuck runs.
+
+## Demo seed
+`python -m eval.demo [--days 90] [--faults N] [--rebuild] [--no-serve]`. Seed cached in `data/demo/seed-*.db` (window ends 17 days before today, fixed at 2026-12-05).
+The demo loop runs release commands every 2 s. Never print credentials.

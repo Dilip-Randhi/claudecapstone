@@ -12,17 +12,17 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import Engine, text
+from sqlalchemy import text
 
-from backend.api import problems
+from backend.api import problems, quality
+from backend.api.db import engine_of, latest_date_of, one_of, reader_of, rows_of
 from backend.api.explainer_store import SqlBudget, SqlCacheStore, load_evidence
 from backend.api.problems import Problem
 from backend.api.security import User, authenticate, current_user, issue_token, require
-from backend.api.util import as_dicts, decode_cursor, money, page
+from backend.api.util import decode_cursor, money, page
 from posrecon.clock import SystemClock
 from posrecon.config import Settings, get_settings
-from posrecon.db.engine import create_db_engine, transaction
-from posrecon.db.roles import DbRole
+from posrecon.db.engine import transaction
 from posrecon.db.timeutil import to_db_ts
 from posrecon.explainer.client import PROMPT_VERSION, CacheKey, ExplainerClient, Transport
 from posrecon.explainer.evidence import evidence_hash
@@ -52,34 +52,7 @@ class BackfillBody(BaseModel):
     mode: Literal["REPUBLISH", "REINGEST"] = "REPUBLISH"
 
 
-def _engine(request: Request) -> Engine:
-    state = request.app.state
-    if state.engine is None:
-        state.engine = create_db_engine(state.settings.database_path, DbRole.API)
-    return state.engine  # type: ignore[no-any-return]
-
-
-def _reader(request: Request) -> Engine:
-    """Pooled READONLY engine for GET endpoints: deferred BEGIN, so reads never queue behind the write lock."""
-    state = request.app.state
-    if state.reader is None:
-        state.reader = create_db_engine(state.settings.database_path, DbRole.READONLY, pooled=True)
-    return state.reader  # type: ignore[no-any-return]
-
-
-def _rows(request: Request, sql: str, **params: object) -> list[dict[str, Any]]:
-    with _reader(request).connect() as conn:
-        return as_dicts(conn.execute(text(sql), params))
-
-
-def _one(request: Request, sql: str, **params: object) -> dict[str, Any] | None:
-    rows = _rows(request, sql, **params)
-    return rows[0] if rows else None
-
-
-def _latest_date(request: Request) -> str:
-    row = _one(request, "SELECT max(business_date) AS d FROM recon_store_day_state")
-    return str(row["d"]) if row and row["d"] else Date.today().isoformat()  # noqa: DTZ011  (display default only)
+_engine, _reader, _rows, _one, _latest_date = engine_of, reader_of, rows_of, one_of, latest_date_of
 
 
 public = APIRouter()
@@ -448,7 +421,10 @@ def sales(
 
 @viewer.get("/sales/daily")
 def sales_daily(
-    request: Request, from_: Annotated[str, Query(alias="from")], to: str
+    request: Request,
+    from_: Annotated[str, Query(alias="from")],
+    to: str,
+    grain: quality.Grain = "day",
 ) -> dict[str, Any]:
     if to < from_:
         raise Problem(
@@ -456,13 +432,13 @@ def sales_daily(
         )
     rows = _rows(
         request,
-        "SELECT p.business_date AS date, "
+        f"SELECT {quality.bucket_sql('p.business_date', grain)} AS date, "  # nosec B608
         "COALESCE(sum(CASE WHEN p.status = 'FINAL' THEN p.net_sales_paise END), 0) AS final_paise, "
         "COALESCE(sum(CASE WHEN p.status = 'PROVISIONAL' THEN p.net_sales_paise END), 0) AS provisional_paise "
         "FROM publish_store_day_sales p JOIN recon_store_day_state s ON s.store_id = p.store_id "
         "AND s.business_date = p.business_date AND s.status IN ('PROVISIONAL', 'FINAL') "
-        "WHERE p.superseded_at IS NULL AND p.business_date BETWEEN :a AND :b GROUP BY p.business_date "
-        "ORDER BY p.business_date",
+        "WHERE p.superseded_at IS NULL AND p.business_date BETWEEN :a AND :b GROUP BY date "
+        "ORDER BY date",
         a=from_, b=to,
     )  # fmt: skip
     return {"items": [money(r) for r in rows]}
@@ -567,8 +543,6 @@ def _available_actions(request: Request, case: dict[str, Any]) -> list[str]:
     actions: list[str] = []
     if conflicts and conflicts["n"]:
         actions += ["ACCEPT_INCOMING", "KEEP_EXISTING"]
-    if "R08" not in case["reason_codes"]:
-        actions.append("OVERRIDE_PUBLISH")
     return actions
 
 
@@ -800,7 +774,7 @@ def create_app(
     app.state.engine = None  # opened on first use so importing the module needs no database
     problems.install(app)
     app.include_router(public)
-    for router in (viewer, approver, admin):
+    for router in (viewer, approver, admin, quality.router):
         app.include_router(router, prefix=API)
     return app
 

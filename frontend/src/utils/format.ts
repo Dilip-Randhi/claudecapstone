@@ -34,3 +34,8 @@ export function formatDateTime(iso: string | null | undefined): string {
 export function formatAge(hours: number): string {
   return hours >= 48 ? `${Math.floor(hours / 24)}d` : `${hours}h`;
 }
+
+/** Integer tenths of a percent from the API (997) as a display string ("99.7%"). */
+export function formatPct10(tenths: number): string {
+  return `${Math.trunc(tenths / 10)}.${tenths % 10}%`;
+}

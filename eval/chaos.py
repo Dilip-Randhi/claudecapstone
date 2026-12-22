@@ -63,6 +63,7 @@ EXPECTED = {
     "MISSING": "Provisional n-1; overdue at cutoff; never FINAL",
     "CONFLICT": "R08, quarantined, original kept", "TRAILER_TAMPER": "Quarantined (R02 or R05/R06)",
     "BAD_HEADER": "File rejected F0x, no rows", "OUT_OF_ORDER": "Both days correct, no restatement",
+    "CASH_MISMATCH": "Quarantined (R06/R07): payments differ from the trailer (demo seed only)",
 }  # fmt: skip
 LATE_SLOTS = 16  # a LATE file arrives 15 days after its normal slot
 
@@ -98,8 +99,18 @@ class Fault:
 
 
 class Chaos:
-    def __init__(self, profile: Profile, seed: int, n_faults: int, workdir: Path) -> None:
+    def __init__(
+        self,
+        profile: Profile,
+        seed: int,
+        n_faults: int,
+        workdir: Path,
+        weights: dict[str, int] | None = None,
+        required: list[str] | None = None,
+    ) -> None:
         self.profile, self.seed, self.n_faults = profile, seed, n_faults
+        self.weights = weights or WEIGHTS  # default keeps the accepted seed-42 baseline identical
+        self.required = required or []  # fault kinds forced to the front (demo seed only)
         self.rng = random.Random(seed)  # noqa: S311  (seeded simulation, not security)
         self.master: Master = build_master(seed, profile)
         self.truth: dict[tuple[str, str, date], TillDayData] = {}
@@ -189,7 +200,10 @@ class Chaos:
             by_sd.setdefault((s, d), []).append(td)
         candidates = [k for k, v in sorted(by_sd.items()) if len(v) >= 3]
         self.rng.shuffle(candidates)
-        kinds = self.rng.choices(list(WEIGHTS), weights=list(WEIGHTS.values()), k=self.n_faults)
+        kinds = self.rng.choices(
+            list(self.weights), weights=list(self.weights.values()), k=self.n_faults
+        )
+        kinds[: len(self.required)] = self.required[: self.n_faults]
         used: set[tuple[str, date]] = set()
         skipped: set[tuple[str, int]] = (
             set()
@@ -215,6 +229,8 @@ class Chaos:
             tills = by_sd[(store, day)]
             till = tills[self.rng.randrange(len(tills))]
             fault = Fault(kind, store, day, till.till)
+            if kind == "TRUNCATED_CLEAN" and len(self.faults) < len(self.required):
+                fault.notes["leave_open"] = True  # demo seed: keep one truncated day open
             if kind == "OUT_OF_ORDER":
                 used.add((store, day + timedelta(days=1)))
             self.faults.append(fault)
@@ -265,7 +281,19 @@ class Chaos:
                 ]
             )
             self.put(slot, till.name, apply_transforms(till.data, ops))
-            self.put(slot + 2, till.name, till.data)  # the complete resend
+            if not f.notes.get("leave_open"):
+                self.put(slot + 2, till.name, till.data)  # the complete resend
+        elif (
+            f.kind == "CASH_MISMATCH"
+        ):  # demo seed only: a payment differs from the till's own totals
+            skip.add(key)
+            self.put(
+                slot,
+                till.name,
+                apply_transforms(
+                    till.data, [{"op": "amend", "record": "P", "nth": 1, "add": {"4": 100}}]
+                ),
+            )
         elif f.kind == "MISSING":
             skip.add(key)
         elif f.kind == "CONFLICT":
@@ -479,6 +507,11 @@ class Chaos:
         run_finalise(self.pipeline, self.clock, code_version=CODE_VERSION)
         for check in self.checks.get(slot, []):
             check()
+
+    def deliver_all(self, last_slot: int) -> None:
+        """Deliver slots 0..last_slot (no replay, backfill or verdicts): the demo seed build."""
+        for slot in range(last_slot + 1):
+            self.deliver(slot)
 
     def schedule_base(self) -> None:
         for (s, t, d), td in sorted(self.truth.items()):
