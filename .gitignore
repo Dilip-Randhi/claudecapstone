@@ -12,10 +12,13 @@ id_rsa*
 truth/
 
 # Runtime data and generator output
-data/
+data/**/*.db
+data/**/*.db-wal
+data/**/*.db-shm
 generator/output/
 !generator/output/.gitkeep
 *.psv
+!data/**/*.psv
 !backend/tests/**/fixtures/*.psv
 !generator/tests/**/fixtures/*.psv
 !eval/scenarios/**/*.psv

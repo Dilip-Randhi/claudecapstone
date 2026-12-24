@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "key": "s20-183d-122f-seed42-2026-12-05",
+  "profile": "s20",
+  "days": 183,
+  "faults": 122,
+  "seed": 42,
+  "last_night": "2026-12-05",
+  "built_at": "2026-12-24T09:39:36.395456+00:00",
+  "build_seconds": 7194,
+  "contents": {
+    "stores": 20,
+    "tills": 82,
+    "files": 14171,
+    "replay_receipts": 14197,
+    "line_rows": 4848881,
+    "key_conflicts": 9,
+    "store_day_states": {
+      "FINAL": 3496,
+      "PROVISIONAL": 14,
+      "QUARANTINED": 26
+    },
+    "first_date": "2026-06-06",
+    "last_date": "2026-12-05"
+  }
+}
